@@ -2344,10 +2344,10 @@
   // The sky's usage figure (state/usage.json with `stale` added, see scene.js skyOf) and the meadow's flowers, the tasks
   // queued for the agents (status.json usage.food: {total, per_session}), set by showTree.
   let skyUsage = null, food = null;
-  // Escape closes the Hive tab's pinned info line (treeEscape, set by showTree).
-  let treeEscape = null;
+  // Escape closes the Hive tab's pinned info line (hiveEscape, set by showTree).
+  let hiveEscape = null;
   document.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && treeEscape && location.hash.startsWith('#/hive')) treeEscape();
+    if (ev.key === 'Escape' && hiveEscape && location.hash.startsWith('#/hive')) hiveEscape();
   });
   // Idle with work (status.json idle_with_work): its tasks, and when the maintainer was told.
   let taskTitles = new Map(), allTasks = [];
@@ -2681,7 +2681,7 @@
       info.classList.add('on');
     };
     const viewer = sceneViewer(sc, show);
-    treeEscape = () => show(null, true);
+    hiveEscape = () => show(null, true);
     const box = el('input', { type: 'checkbox' });
     box.checked = names;
     box.addEventListener('change', () => { safeSet('loop.tree.names', box.checked ? '1' : null); redraw(); });
