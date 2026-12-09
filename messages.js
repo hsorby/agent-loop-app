@@ -31,19 +31,24 @@
   }
 
   // The opening of a reply, for the list: its first lines whole, at most `lines` of them and `chars` characters (a
-  // longer first line is cut at a word and ends in an ellipsis). -> { head, more }: more says the reply goes on.
+  // longer first line is cut at a word and ends in an ellipsis). It stops before a table or a code block it cannot
+  // show whole. -> { head, more }: more says the reply goes on.
   function opening(text, lines = 3, chars = 240) {
     const all = String(text || '').trim();
-    const kept = [];
-    let shown = 0;
-    for (const line of all.split('\n')) {
-      if (line.trim()) {
-        if (shown === lines || kept.join('\n').length + line.length > chars) break;
+    const rows = all.split('\n');
+    const table = (line) => /^\s*\|/.test(line || '');
+    let n = 0;
+    for (let shown = 0, size = 0; n < rows.length; n += 1) {
+      if (rows[n].trim()) {
+        if (shown === lines || size + rows[n].length > chars) break;
         shown += 1;
       }
-      kept.push(line);
+      size += rows[n].length + 1;
     }
-    let head = kept.join('\n').trim();
+    if (table(rows[n])) while (n && table(rows[n - 1])) n -= 1;
+    const fences = rows.slice(0, n).flatMap((line, i) => (/^```/.test(line) ? [i] : []));
+    if (n < rows.length && fences.length % 2) n = fences[fences.length - 1];
+    let head = rows.slice(0, n).join('\n').trim();
     if (!head && all) {
       const cut = all.slice(0, chars);
       head = `${cut.slice(0, cut.lastIndexOf(' ') > 0 ? cut.lastIndexOf(' ') : chars)}…`;

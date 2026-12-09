@@ -267,7 +267,7 @@ a.alink { text-decoration: none; padding: 4px 8px; border-radius: 6px; backgroun
 .msentrow .mtext:empty { display: none; }
 .mstate { color: var(--muted); overflow-wrap: anywhere; }
 .mstate.delivered, .mstate.working, .mstate.replied { color: var(--ok); } .mstate.failed { color: var(--bad); } .mstate.waiting { color: var(--wait); }
-.mreply { margin: 4px 0 2px; padding: 6px 10px; background: var(--soft); border-radius: 8px; color: var(--ink); overflow-wrap: anywhere; }
+.mreply { margin: 4px 0 2px; padding: 2px 0 2px 10px; border-left: 3px solid var(--line); color: var(--ink); overflow-wrap: anywhere; }
 .mreply .md > :first-child { margin-top: 0; } .mreply .md > :last-child { margin-bottom: 0; }
 .mreply .link { padding: 4px 0 0; }
 

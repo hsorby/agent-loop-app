@@ -65,4 +65,9 @@ test('a reply opens with its first lines; more says there is a rest', () => {
   const long = M.opening('word '.repeat(100));
   assert.ok(long.more && long.head.length <= 240 && /^(word )+word…$/.test(long.head));
   assert.deepEqual(M.opening(''), { head: '', more: false });
+  // Not half a table or half a code block: the opening stops before one that does not fit; one that fits is kept.
+  assert.deepEqual(M.opening('Numbers:\n\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n\nEnd.'), { head: 'Numbers:', more: true });
+  assert.deepEqual(M.opening('Run:\n\n```\none\ntwo\nthree\n```\nEnd.'), { head: 'Run:', more: true });
+  assert.deepEqual(M.opening('```\none\n```\nEnd.'), { head: '```\none\n```', more: true });
+  assert.deepEqual(M.opening('| a | b |\n|---|---|\n| 1 | 2 |\nEnd.'), { head: '| a | b |\n|---|---|\n| 1 | 2 |', more: true });
 });
