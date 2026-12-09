@@ -36,7 +36,7 @@
   const LAMP = { glass: '#fff1b8', base: '#8a8577', glow: '#ffd77a', reach: 34, drop: 6 };
   const HOME_MAX = 130;         // how far above the meadow the default view rises at most, to hold the sun's arc
   const HOME_SKY = 24;          // blocks of sky above the bough in the default view
-  const GAP = 28;               // the least open meadow the tree stands in; it widens with the trunk (trunk + 24)
+  const GAP = 20;               // the least open meadow the tree stands in; it widens with the trunk (trunk + 16)
   const SMALL = 4;              // a tree shorter than this (blocks) gets a marker at its foot, and Whole tree frames it alone
   const f = (v) => String(Math.round(v * 100) / 100);
   const esc = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -176,7 +176,7 @@
   //     default view, with its height and a tap target data-k="sprout" (the app zooms to `tree`).
   function scene(state, agents, opts = {}) {
     const trunk = SCALE * (state.scale == null ? 1 : state.scale) * (((((state.chains || [])[0] || {}).segs || [])[0] || {}).w0 || 0);
-    const gap = 2 * Math.ceil(Math.max(GAP, trunk + 24) / 2);
+    const gap = 2 * Math.ceil(Math.max(GAP, trunk + 16) / 2);
     const sk = skyOf(opts.usage);
     const lopts = { ...opts, gap, night: sk.held ? { woken: sk.woken } : null };
     const L = H.layout(agents, lopts);

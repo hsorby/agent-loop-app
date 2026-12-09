@@ -25,8 +25,8 @@ test('the tree stands on the meadow in a gap to the comb\'s right', () => {
     const half = S.SCALE * g.w0 / 2;
     assert.equal(foot.y, sc.L.surface);
     assert.equal(foot.x, sc.L.gap.cx);
-    assert.ok(foot.x - half >= sc.L.comb.x1 + 12, `trunk ${foot.x - half} clear of the comb ${sc.L.comb.x1}`);
-    assert.ok(foot.x + half <= sc.L.width - 12, `trunk ${foot.x + half} clear of the right edge ${sc.L.width}`);
+    assert.ok(foot.x - half >= sc.L.comb.x1 + 8, `trunk ${foot.x - half} clear of the comb ${sc.L.comb.x1}`);
+    assert.ok(foot.x + half <= sc.L.width - 8, `trunk ${foot.x + half} clear of the right edge ${sc.L.width}`);
     assert.ok(sc.L.gap.x1 - sc.L.gap.x0 >= S.GAP);
     assert.match(sc.svg, new RegExp(`<g class="tree" transform="translate\\(${sc.L.gap.cx} ${sc.L.surface}\\) scale\\(${S.SCALE}\\)"`));
   }

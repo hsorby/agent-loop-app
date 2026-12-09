@@ -84,7 +84,7 @@
   }
 
   // Session priorities (state/priorities.json {name: {priority, set_at, set_by}}): the order everywhere (LOOP,
-  // IMPLEMENT, then high, med, low), the anthome lights and sizes. Hugh sets one in the Status tab: it is saved as
+  // IMPLEMENT, then high, med, low), and a session's lit cells and bees on the Tree tab. Hugh sets one in the Status tab: it is saved as
   // priority_requests/<stamp>.json and the ledger applies it within two minutes. Until then it is kept on this device
   // (across reloads) and shown as if applied, marked "sent".
   let priorities = {};
@@ -672,7 +672,7 @@
       rest.length ? el('details', { class: 'pmore' }, el('summary', {}, `Older (${rest.length})`), rest.map(row)) : null);
   }
 
-  // A session's role colour (the anthome lights: IMPLEMENT blue; high priority red, med amber, low green).
+  // A session's role colour (its lit cells on the Tree tab: IMPLEMENT blue; high priority red, med amber, low green).
   const roleDot = (name) => {
     const role = H.roleOf({ name });
     return el('i', { class: 'rdot', style: `background:${H.LIGHTS[role]}`, title: role === 'loop' ? 'LOOP' : H.ROLE_TEXT[role] });
@@ -1327,7 +1327,7 @@
       el('div', { class: 'who' }, 'The reviewer predicts each bundled PR\'s verdict before you answer; nothing is accepted for you.'));
   }
 
-  // "Message <agent>": typed into its session by the loop. Used on Status and in the Tree tab (an anthome's info).
+  // "Message <agent>": typed into its session by the loop. Used on Status and in the Tree tab (a session's info).
   // Its draft is keyed by the agent's name, so one half-written message shows in both places.
   function messageBox(r, open) {
     return el('details', { class: 'detail amsg', 'data-agent': r.name, open: open || draftGet(`agent.${r.name}.message`) ? true : null },
@@ -1679,7 +1679,7 @@
     });
     main().replaceChildren(
       el('h2', { class: 'permh' }, 'Tasks ', el('span', { class: 'n' }, String(open.length))),
-      el('p', { class: 'who' }, 'What each agent has been given to do, under what it is doing now. Queued tasks wait their turn behind the one under way; the food pile on the Tree tab is the tasks queued or under way.'),
+      el('p', { class: 'who' }, 'What each agent has been given to do, under what it is doing now. Queued tasks wait their turn behind the one under way; the flowers on the Tree tab are the tasks queued or under way.'),
       sw,
       ...(sections.length ? sections : [el('p', { class: 'empty' }, tasks.length ? 'Nothing here.' : 'No tasks yet.')]),
       done.length ? el('details', { class: 'tdone' }, el('summary', {}, `Done in the last ${TASK_DONE_DAYS} days (${done.length})`),
@@ -2301,12 +2301,12 @@
       } }, 'Save')), st);
   }
 
-  // ------------------------------------------------------------ The ant farm (anthills.js), drawn under the tree
-  // From state/status.json, a cross-section of the ground: LOOP the fruit pile on the surface, every other session an
-  // anthill with its own anthome below, sized by its tokens since the weekly reset and lit in its role's colour; a
-  // rock on a blocked anthill, ants on a working one, dark lights when stalled. Hover (tap on a phone) an anthome
-  // for its usage, the food inside it for its current focus, a tunnel for its messages. Ants move with
-  // requestAnimationFrame (about 20 frames a second, only while the tab shows), and stand still for people who ask
+  // ------------------------------------------------------------ The hive (anthills.js), drawn beside the tree
+  // From state/status.json, a comb hanging from a bough: LOOP the queen in its middle, every other session a cluster
+  // of cells, sized by its tokens since the weekly reset and lit in its role's colour; a blocked one capped with its
+  // bee sealed in, a working one's bees flying to the meadow and back, a stalled one dark. Hover (tap on a phone) a
+  // cluster for its usage, the honey in it for its current focus, a trail for its messages. Bees move with
+  // requestAnimationFrame (about 20 frames a second, only while the tab shows), and stay still for people who ask
   // for reduced motion.
 
   const H = window.LoopHills;
@@ -2330,7 +2330,7 @@
         hl.agent.model ? `model ${hl.agent.model}` : null, since ? `reset ${new Date(since).toLocaleString()}` : null].filter(Boolean).join(' · ')));
   }
 
-  // The food in an anthome: what the agent is focused on now.
+  // The honey in a cluster: what the agent is focused on now.
   function focusInfo(hl) {
     const a = hl.agent;
     const focus = a.working_on || a.detail || a.why;
@@ -2341,8 +2341,8 @@
       a.updated ? el('div', { class: 'who' }, `last active ${age(a.updated)} ago`) : null);
   }
 
-  // The sky's usage figure (state/usage.json with `stale` added, see scene.js skyOf) and LOOP's pile, the tasks queued
-  // for the agents (status.json usage.food: {total, per_session}), set by showTree.
+  // The sky's usage figure (state/usage.json with `stale` added, see scene.js skyOf) and the meadow's flowers, the tasks
+  // queued for the agents (status.json usage.food: {total, per_session}), set by showTree.
   let skyUsage = null, food = null;
   // Escape closes the Tree tab's pinned info line (treeEscape, set by showTree).
   let treeEscape = null;
@@ -2356,7 +2356,7 @@
     el('b', {}, '! Idle with work: '), a.idle_with_work.map((id) => `${id} ${taskTitles.get(id) || ''}`.trim()).join('; '),
     el('div', { class: 'who' }, a.maintenance_alerted ? `Maintenance alerted at ${hhmm(a.maintenance_alerted)}` : 'Maintenance not alerted yet',
       ' · ', el('a', { href: '#/tasks' }, 'The task list'))));
-  // The maintainer's dung beetle (anthills.js L.beetle, from status.json usage.maintainer): who it is working with, why,
+  // The maintainer's guard bee (anthills.js L.beetle, from status.json usage.maintainer): who it is working with, why,
   // since when and how the ledger knows, and its tasks under way.
   const BEETLE_SOURCE = { said: 'it said so (loop maintenance at)', message: 'its last message', task: 'the last task it added',
     alert: 'the last idle alert it was sent', default: 'nothing recent: it waits at LOOP' };
@@ -2364,7 +2364,7 @@
     const a = bt.agent, doing = allTasks.filter((t) => t.for === a.name && t.status === 'doing');
     return el('div', {},
       el('div', { class: 'arow' }, el('b', {}, a.name), a.state ? el('span', { class: `badge hmood ${H.moodOf(a)}` }, MOOD_TEXT[H.moodOf(a)]) : null,
-        el('span', { class: 'who' }, ' · the maintainer, a dung beetle')),
+        el('span', { class: 'who' }, ' · the maintainer, a guard bee')),
       el('div', { class: 'adetail beetleat' }, `Working with ${bt.at || 'LOOP'}`, bt.why ? `: ${bt.why}` : ''),
       el('div', { class: 'who' }, `From ${BEETLE_SOURCE[bt.source] || 'the ledger'}`, bt.since ? `, ${age(bt.since)} ago` : ''),
       doing.length ? el('div', { class: 'alinks' }, 'Doing: ', doing.map((t) => `${t.id} ${t.title}`).join('; ')) : null,
@@ -2399,29 +2399,29 @@
       doing.length ? el('div', { class: 'alinks' }, 'Doing: ', doing.map((t) => `${t.id} ${t.title}`).join('; ')) : null,
       a.updated ? el('div', { class: 'who' }, `last active ${age(a.updated)} ago`) : null);
   }
-  // When the beetle has moved to another session since this device last drew it (loop.tree.beetle: {at, x}), it
-  // walks along the gallery from there (4 blocks a second, facing its way).
+  // When the guard has moved to another session since this device last drew it (loop.tree.beetle: {at, x, y}), it
+  // walks across the comb from there (4 blocks a second, facing its way).
   function walkBeetle(view) {
     const g = view.querySelector('.beetle');
     if (!g) return;
     const { at, x, y, s } = { at: g.dataset.at, x: +g.dataset.x, y: +g.dataset.y, s: +g.dataset.s };
     let from = null;
     try { from = JSON.parse(safeGet('loop.tree.beetle') || 'null'); } catch (e) { /* unreadable: no walk */ }
-    safeSet('loop.tree.beetle', JSON.stringify({ at, x }));
-    if (!from || from.at === at || !Number.isFinite(from.x) || Math.abs(from.x - x) < 0.5
+    safeSet('loop.tree.beetle', JSON.stringify({ at, x, y }));
+    if (!from || from.at === at || !Number.isFinite(from.x) || !Number.isFinite(from.y) || Math.hypot(from.x - x, from.y - y) < 0.5
       || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const dir = x < from.x ? -1 : 1;
-    const pose = (bx) => `translate(${bx}px, ${y}px) scale(${dir * s}, ${s})`;
-    g.style.transform = pose(from.x);
+    const pose = (bx, by) => `translate(${bx}px, ${by}px) scale(${dir * s}, ${s})`;
+    g.style.transform = pose(from.x, from.y);
     g.getBoundingClientRect();                       // start from there before the transition
-    g.style.transition = `transform ${Math.min(12, Math.max(2, Math.abs(x - from.x) / 4)).toFixed(1)}s linear`;
-    g.style.transform = pose(x);
+    g.style.transition = `transform ${Math.min(12, Math.max(2, Math.hypot(from.x - x, from.y - y) / 4)).toFixed(1)}s linear`;
+    g.style.transform = pose(x, y);
     g.addEventListener('transitionend', () => { g.style.transition = ''; g.style.transform = ''; }, { once: true });
   }
   const foodLine = (fd) => el('div', { class: 'ausage food' },
     fd && fd.total ? `${fd.total} task${fd.total === 1 ? '' : 's'} queued for the agents (${Object.entries(fd.per_session || {}).map(([n, k]) => `${n} ${k}`).join(', ')})`
       : 'Nothing queued: give them something to do',
-    el('div', { class: 'who' }, 'The pile is the food ready for the agents: their tasks to do or under way. ',
+    el('div', { class: 'who' }, 'The flowers on the meadow are the agents\' tasks, to do or under way, each in the colour of the session it is for. ',
       el('a', { href: '#/tasks' }, 'The task list')));
   const resetsText = (r) => String(r || '').replace(/\s*\(.*\)$/, '').replace(',', '');
   // The sun's (by night the moon's or the lamp's) panel: every usage figure the loop has.
@@ -2448,7 +2448,7 @@
     const link = (id, title) => el('a', { href: `#/item/${id}`, class: 'alink' }, el('b', {}, id), title ? ` ${String(title).slice(0, 80)}` : '');
     return el('div', {},
       el('div', { class: 'arow' }, el('b', {}, a.name), el('span', { class: `badge hmood ${hl.mood}` }, MOOD_TEXT[hl.mood]),
-        el('span', { class: 'who' }, hl.kind === 'food' ? ' · the food source (LOOP)' : ` · ${H.ROLE_TEXT[hl.role]} anthome`)),
+        el('span', { class: 'who' }, hl.kind === 'food' ? ' · the queen (LOOP)' : ` · ${H.ROLE_TEXT[hl.role]} cluster`)),
       hl.asleep != null ? el('div', { class: 'who hsleep' }, hl.asleep ? 'Asleep: the usage hold is on until the reset.'
         : 'Awake: woken by an urgent message, while its session works.') : null,
       hl.kind === 'food' ? foodLine(food) : null,
@@ -2501,15 +2501,15 @@
     hillsFrame = requestAnimationFrame(step);
   }
 
-  // ------------------------------------------------------------ Tree: the growth tree on the ant farm (scene.js)
-  // One drawing: the tree stands in a gap on the surface between LOOP's fruit pile and the first anthill to its right,
-  // the sessions' anthills around them, their shafts down to the anthomes. The view is a camera over it (sceneCam, in farm blocks; kept across
+  // ------------------------------------------------------------ Tree: the growth tree beside the hive (scene.js)
+  // One drawing: the sessions' comb hangs from a bough over a meadow, and the tree stands on the meadow to its right.
+  // The view is a camera over it (sceneCam, in the hive's blocks; kept across
   // redraws until Reset): Ctrl+wheel or a trackpad pinch zooms toward the pointer, a mouse drag pans, Shift+wheel
   // (or a sideways swipe) pans sideways; on a phone two fingers pinch and pan, and one finger scrolls the page.
-  // It opens on the anthills and the trunk's foot; the tree is above, a drag (or "Whole tree") away.
+  // It opens on the hive, the meadow and the trunk's foot; the rest of the tree is above, a drag (or "Whole tree") away.
 
   const SC = window.LoopScene;
-  let treePinnedAgent = null;                   // the agent whose anthome was tapped last (kept across redraws)
+  let treePinnedAgent = null;                   // the agent whose cluster was tapped last (kept across redraws)
   let sceneCam = null, sceneDraw = null;
   let sdrag = null, sdragged = false;           // a mouse drag in progress, and whether the last one moved
   window.addEventListener('pointermove', (ev) => {
@@ -2542,12 +2542,12 @@
       const { W, H } = size(), b = sc.box, c = sceneCam;
       c.w = Math.max(narrowest(), Math.min(widest(), c.w));
       const h = c.w * H / W;
-      // Across: inside the scene, or centred on it when wider. Up and down: never below the farm's floor, and the
+      // Across: inside the scene, or centred on it when wider. Up and down: never below the meadow's ground, and the
       // top no higher than the tree's unless the view is taller than the scene.
       c.x = c.w >= b.x1 - b.x0 ? (b.x0 + b.x1 - c.w) / 2 : Math.max(b.x0, Math.min(b.x1 - c.w, c.x));
       c.y = Math.max(Math.min(b.y0, b.y1 - h), Math.min(b.y1 - h, c.y));
       svgEl.setAttribute('viewBox', [c.x, c.y, c.w, h].map((v) => Math.round(v * 100) / 100).join(' '));
-      // A young tree's marker ("tree: 7 cm ↓", ~12 blocks wide) points it out in the farm view; zoomed in, the tree is seen.
+      // A young tree's marker ("tree: 7 cm ↓", ~12 blocks wide) points it out in the default view; zoomed in, the tree is seen.
       if (sprout) sprout.style.display = c.w < 20 ? 'none' : '';
     };
     const zoomAt = (k, px, py) => {               // k > 1 zooms in, about the point (px, py) of the view
@@ -2584,12 +2584,13 @@
       pinch = p;
     };
     for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) view.addEventListener(t, touch, { passive: false });
-    // A young tree's papers are a few pixels wide on screen: the nearest tree target within REACH px (a finger's or
-    // a pointer's width) is picked, over the farm's and the sky's (the sun's tap box, with its cloud, can reach the
-    // tree's side). The young tree's marker keeps its own tap (it zooms to the tree).
+    // A young tree's papers are a few pixels wide on screen: off any target, or on the sky's (the sun's tap box, with
+    // its cloud, can reach the tree's side), the nearest tree target within REACH px (a finger's or a pointer's
+    // width) is picked. The hive's targets keep their taps (the comb hangs in front of the tree's branches), and so
+    // does the young tree's marker (it zooms to the tree).
     const pick = (ev) => {
       const direct = ev.target.closest('[data-k]');
-      if (direct && (direct.dataset.k === 'sprout' || direct.closest('.tree'))) return direct;
+      if (direct && (direct.dataset.k === 'sprout' || direct.closest('.tree, .farm'))) return direct;
       const reach = ev.pointerType === 'mouse' ? 12 : 22;
       let best = null, bd = reach;
       svgEl.querySelectorAll('.tree .hits [data-k]').forEach((n) => {
@@ -2611,8 +2612,8 @@
       el('button', { class: 'ghost', title: 'zoom in', onclick: () => zoomAt(1.5) }, '+'),
       el('button', { class: 'ghost', title: 'zoom out', onclick: () => zoomAt(1 / 1.5) }, '−'),
       el('button', { class: 'ghost', title: 'the whole tree', onclick: () => goto(sc.tree) }, 'Whole tree'),
-      el('button', { class: 'ghost', title: 'back to the anthills and the trunk', onclick: () => goto(sc.home) }, 'Reset'));
-    // The view fills the screen below its top (at least 260 px); the camera starts on the anthills.
+      el('button', { class: 'ghost', title: 'back to the hive and the trunk', onclick: () => goto(sc.home) }, 'Reset'));
+    // The view fills the screen below its top (at least 260 px); the camera starts on the hive.
     const start = () => {
       const top = view.getBoundingClientRect().top + window.scrollY;
       view.style.height = `${Math.max(260, Math.round(window.innerHeight - top - 10))}px`;
@@ -2634,7 +2635,7 @@
     const agents = (st && st.agents) || [];
     const state = growthState();
     const redraw = () => showTree();
-    const hint = 'Tap or hover the sun or moon (usage), the trunk (the topics you have read), a branch (its papers), an animal, a bird (a deadline), an anthome (its usage), the food in it (its focus) or a tunnel (its messages).';
+    const hint = 'Tap or hover the sun or moon (usage), the trunk (the topics you have read), a branch (its papers), an animal, a bird (a deadline), a cluster of cells (its session\'s usage), the honey in it (its focus) or a trail (its messages).';
     const info = el('div', { class: 'ginfo hinfo' }, el('span', { class: 'who' }, hint));
     const names = safeGet('loop.tree.names') === '1';
     // The sky is the weekly usage (the usage guard's figure, published by `loop status`; faded when over 2 h old): the sun
@@ -2645,7 +2646,7 @@
       allTasks = await getJSON('state/tasks.json').catch(() => []);
       taskTitles = new Map(allTasks.map((t) => [t.id, t.title]));
     }
-    // LOOP's food pile is the tasks queued for the agents (the ledger's task list, published by `loop status`).
+    // The meadow's flowers are the tasks queued for the agents (the ledger's task list, published by `loop status`).
     food = (st && st.usage && st.usage.food) || null;
     // The 5-hour usage (status.json usage.limits "Session") is a cloud over the sun; the sky turns overcast as it fills.
     const session = ((st && st.usage && st.usage.limits) || []).find((l) => /session|5.?h/i.test(l.name || '')) || null;
@@ -2693,14 +2694,16 @@
       stat('papers', String(state.papers.length)), stat('leaves', String(state.leaves.length)),
       ...(agents.length ? moods.map(([m, n]) => stat(m === 'quiet' ? 'stalled' : m, String(n))) : []));
     const legend = el('div', { class: 'hlegend' },
-      el('span', {}, el('b', {}, 'Lights'), ' ', ...H.ROLE_ORDER.filter((r) => r !== 'loop').map((r) =>
+      el('span', {}, el('b', {}, 'Lit cells'), ' ', ...H.ROLE_ORDER.filter((r) => r !== 'loop').map((r) =>
         el('span', { class: 'hlight' }, el('i', { style: `background:${H.LIGHTS[r]}` }), H.ROLE_TEXT[r]))),
-      el('span', {}, el('b', {}, 'Size'), ' tokens since the weekly reset'), el('span', {}, el('b', {}, 'Rock'), ' blocked on you'),
-      el('span', {}, el('b', {}, 'Ants'), ' working'), el('span', {}, el('b', {}, 'Dark'), ' stalled'),
-      el('span', {}, el('b', {}, 'Fruit'), ' LOOP\'s pile at the tree\'s foot: the tasks queued for the agents; in a home, its focus'),
-      el('span', {}, el('b', {}, 'Tunnels'), ' messages between them (last 50)'),
+      el('span', {}, el('b', {}, 'Size'), ' tokens since the weekly reset'), el('span', {}, el('b', {}, 'Capped'), ' blocked on you: the bee sealed in under wax'),
+      el('span', {}, el('b', {}, 'Bees flying'), ' working'), el('span', {}, el('b', {}, 'Dark'), ' stalled'),
+      el('span', {}, el('b', {}, 'Queen'), ' LOOP, in the middle of the comb'),
+      el('span', {}, el('b', {}, 'Flowers'), ' the tasks queued for the agents, each in its session\'s colour'),
+      el('span', {}, el('b', {}, 'Honey'), ' in a session\'s cells: its focus'),
+      el('span', {}, el('b', {}, 'Trails'), ' messages between them (last 50); gold ones are with LOOP'),
       el('span', {}, el('b', {}, '!'), ' idle with work: a task to do, neither working nor blocked (the maintainer is told)'),
-      L.beetle ? el('span', {}, el('b', {}, 'Beetle'), ' the maintainer, underground at the session it is working with') : null,
+      L.beetle ? el('span', {}, el('b', {}, 'Guard bee'), ' the maintainer, under the session it is working with') : null,
       L.badger ? el('span', {}, el('b', {}, 'Badger'), ' GOD, at the left: its profile of the agent setup and its questions') : null,
       L.owl ? el('span', {}, el('b', {}, 'Owl'), ' the issue triage agent, at the right: GitHub issues to triage and those needing your review') : null,
       el('span', {}, el('b', {}, 'Birds'), ' deadlines: nearer and bigger as they come due; a passed one is a crow in the tree'),
@@ -2725,7 +2728,7 @@
       el('section', { class: 'gloghead' }, el('h3', {}, 'Growth'), state.events.length ? log : el('p', { class: 'empty' }, 'Nothing has grown yet: tick a Read paper done.'), more),
       st ? el('p', { class: 'foot' }, `Agents as of ${new Date(st.generated).toLocaleString()} · refreshed every 2 min by the loop`) : null);
     viewer.start();
-    // An anthome tapped before this redraw (a poll, coming back to the tab) stays open, with its message box.
+    // A cluster tapped before this redraw (a poll, coming back to the tab) stays open, with its message box.
     const again = treePinnedAgent ? L.hills.findIndex((h) => h.agent && h.agent.name === treePinnedAgent) : -1;
     if (again >= 0) show(viewer.view.querySelector(`.hits [data-k="hill"][data-i="${again}"]`), true);
     animateAnts(viewer.view, L.hills, L.paths);
@@ -2819,7 +2822,7 @@
     const hash = location.hash;
     const h = hash.replace(/^#\/?/, '').split('/');
     if (h[0] === 'mine') { location.replace(`#/manual${h[1] ? '/' + h[1] : ''}`); return; }   // the tab's old name
-    if (h[0] === 'hills') { location.replace('#/tree'); return; }                               // the farm is under the tree
+    if (h[0] === 'hills') { location.replace('#/tree'); return; }                               // the hive is on the Tree tab
     refreshItem = null;
     if (!quiet) justSent = null;
     treeWasCached = false;

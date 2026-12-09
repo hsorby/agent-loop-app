@@ -125,7 +125,7 @@
   const FOOD = 20;          // the queen's column in the middle of the comb
   const COURT = [12, 8];    // the queen's chamber
   const PATCH = 45;         // the flower patch's width on the meadow: FOOD_FULL flowers, 3 blocks each
-  const MARGIN = 8;         // from the outermost columns to the drawing's sides: comb, then the bough's tip
+  const MARGIN = 6;         // from the outermost columns to the drawing's sides: comb, then the bough's tip
   const HOME_TOP = 5;       // comb between the bough and the upper clusters
   const TIER = 18;          // from the upper clusters to the lower ones (a cluster and its name)
   const GALLERY = 6;        // the band below the clusters the walked trails run through
@@ -304,7 +304,7 @@
         trail: flight({ x, y: home.cy }, to, foot + 3, hl.name), speed: FLY });
     });
     const L = { width, height, roof: bough - BOUGH, bough, foot, surface, gallery, food, flowers, hills: list, pad, opad,
-      comb: { x0: pad + 4, y0: bough, x1: pad + base - 4, y1: foot },
+      comb: { x0: pad + 2, y0: bough, x1: pad + base - 2, y1: foot },
       gap: gap ? { x0: pad + base, x1: pad + base + gap, cx: pad + base + gap / 2 } : null };
     L.paths = pathsOf(L, opts.messages);
     if (mt) {
@@ -540,7 +540,7 @@
 
   // The name under a cluster, shortened so it stays clear of its neighbours.
   function label(hl) {
-    const max = Math.max(6, Math.floor((2 * COL - 4) / 1.1));
+    const max = Math.max(6, Math.floor((2 * COL - 4) / 1.2));
     return hl.name.length > max ? hl.name.slice(0, max - 1) + '…' : hl.name;
   }
 
@@ -568,9 +568,9 @@
     }
     let comb = '', trails = '', clusters = '', flowers = '';
     if (L.hills.length) {
-      const bx0 = Math.floor(L.comb.x0) - 4, bx1 = Math.ceil(opts.boughTo == null ? L.width : opts.boughTo);
+      const bx0 = Math.floor(L.comb.x0) - 2, bx1 = Math.ceil(opts.boughTo == null ? L.width : opts.boughTo);
       for (let i = bx0; i < bx1; i++) {                            // the bough, tapering to its tip, with a few leaves
-        const thin = Math.max(0, 3 - (i - bx0));
+        const thin = Math.max(0, 2 - (i - bx0));
         for (let j = L.roof + Math.ceil(thin / 2); j < L.bough - Math.floor(thin / 2); j++) {
           px.set(`${i},${j}`, j === L.bough - 1 ? C.boughDark : hash('bark', i, j) % 9 ? C.bough : C.boughLight);
         }
@@ -618,7 +618,7 @@
           + ` font-family="ui-monospace, Menlo, Consolas, monospace" text-anchor="middle" fill="#fff">!</text></g>`;
         bangHit = `<rect x="${f(bx - 2 * k)}" y="${f(by - 2 * k)}" width="${f(4 * k)}" height="${f(4 * k)}"/>`;   // a tap on it opens the hill
       }
-      labels += `<text x="${f(hm.cx)}" y="${f(hm.y0 + hm.h + LABEL - 0.6)}" font-size="${queen ? 2 : 1.8}"${queen ? ' font-weight="700"' : ''}`
+      labels += `<text x="${f(hm.cx)}" y="${f(hm.y0 + hm.h + LABEL - 0.6)}" font-size="${queen ? 2.2 : 2}"${queen ? ' font-weight="700"' : ''}`
         + ` font-family="ui-monospace, Menlo, Consolas, monospace" text-anchor="middle" fill="${hl.mood === 'quiet' ? C.labelQuiet : C.label}"`
         + ` stroke="${C.inkUnder}" stroke-width="0.5" paint-order="stroke">${esc(label(hl))}</text>`;
       hits += `<g data-k="hill" data-i="${n}">${bangHit}`
