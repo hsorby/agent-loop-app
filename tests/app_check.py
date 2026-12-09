@@ -749,7 +749,7 @@ def check_issues(browser, base, loop_bin, tmp, vp, label, shots, failures):
     if shots:
         page.screenshot(path=f'{shots}/{label}-issues-assigned.png', full_page=True)
     check(page, page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), 'Issues: no sideways scroll', failures)
-    page.goto(base + '#/tree')
+    page.goto(base + '#/hive')
     page.wait_for_selector('svg .owl')
     box = page.evaluate("(() => { const o = document.querySelector('svg .owl').getBoundingClientRect();"
                         " const hits = [...document.querySelectorAll('[data-k=cluster], [data-k=honey]')].map((h) => h.getBoundingClientRect().right);"
@@ -1738,7 +1738,7 @@ def run(loop_bin, graph, shots):
 
                 # A young tree (one paper so far, Q-0036): a few centimetres tall on the meadow. The default view shows
                 # a marker with its height over the trunk's foot; tapping it zooms onto the tree, its wood seen up close.
-                page.goto(base + '#/tree')
+                page.goto(base + '#/hive')
                 page.reload()
                 page.wait_for_selector('.gview .sprout text')
                 mk = page.locator('.gview .sprout text').text_content()
@@ -1778,11 +1778,11 @@ def run(loop_bin, graph, shots):
                 # Deadline birds: one open (a gull flying in), one passed ten days ago and not done (a crow on the tree).
                 seed('bird-soon', kind='other', title='Grant report', deadline=(_dt2.date.today() + _dt2.timedelta(days=5)).isoformat())
                 seed('bird-late', kind='other', title='Referee report', deadline=(_dt2.date.today() - _dt2.timedelta(days=10)).isoformat())
-                page.goto(base + '#/tree')
+                page.goto(base + '#/hive')
                 # The tree draws from the cached repo tree first, then redraws once the background reload sees the
                 # papers seeded above: wait for a seeded paper's segment, so the tap lands on the final drawing.
                 page.wait_for_selector('.gview svg .hits [data-k="seg"][data-i="read-tree2"]', state='attached')
-                check(page, page.locator('.meta a.on').inner_text() == 'Tree', 'Tree tab in the header', failures)
+                check(page, page.locator('.meta a.on').inner_text() == 'Hive', 'Hive tab in the header', failures)
                 head = page.locator('.ghead').inner_text()
                 check(page, 'seedling' in head and 'papers' in head and 'days in a row' in head, f'Tree: stage, streak and counts {head!r}', failures)
                 page.locator('.hits [data-k="seg"][data-i="read-tree2"]:not([data-b="trunk"])').first.dispatch_event('click')
@@ -2214,11 +2214,17 @@ def run(loop_bin, graph, shots):
                 check(page, ranks == sorted(ranks) and ids.index(iid) < ids.index(hid) < ids.index(mid),
                       f'Board: cards by poster (LOOP, IMPLEMENT, high, med, low), a low IMPLEMENT item above a low HIGH one, a high MED one below {froms}', failures)
                 check(page, page.locator('.card', has_text=iid).locator('.imp').text_content() == 'low', 'Board: the item keeps its own importance label', failures)
-                # The hive beside the tree: #/hills opens the Tree tab, whose scene holds the hive.
-                page.goto(base + '#/hills')
-                page.wait_for_selector('.gview .hive .hits [data-k="cluster"]')
-                check(page, page.evaluate('location.hash') == '#/tree' and page.locator('.meta a.on').inner_text() == 'Tree'
-                      and page.locator('.meta a', has_text='Hills').count() == 0, '#/hills opens the Tree tab; no Hills tab', failures)
+                # The hive beside the tree, on the Hive tab: its old addresses (#/tree, #/hills) open it too.
+                for old in ('#/tree', '#/hills'):
+                    page.goto(base + '#/list')
+                    page.wait_for_selector('.card')
+                    page.goto(base + old)
+                    page.wait_for_selector('.gview .hive .hits [data-k="cluster"]')
+                    check(page, page.evaluate('location.hash') == '#/hive' and page.locator('.meta a.on').inner_text() == 'Hive',
+                          f'{old} opens the Hive tab', failures)
+                names = page.locator('.meta a').all_inner_texts()
+                check(page, 'Hive' in names and 'Tree' not in names and 'Hills' not in names,
+                      f'The header has a Hive tab, no Tree or Hills tab {names}', failures)
                 F = '.gview .hive'
                 check(page, page.locator(f'{F} [data-k="cluster"]').count() == 7, 'Hive: one cluster per agent, and one for an agent only in the messages', failures)
                 # Idle with work (a task to do, neither working nor blocked): a "!" on MED-y's cluster; tapped, its tasks and
@@ -2375,7 +2381,7 @@ def run(loop_bin, graph, shots):
                 # z's stop and its bees fly. A woken session that is idle sleeps again (scene.test.js).
                 (repo / 'state/usage.json').write_text(json.dumps({'pct': 95, 'resets': 'Nov 26, 7am (Pacific/Auckland)', 'at': int(time.time()),
                                                                    'held': True, 'woken': ['HIGH-paper']}))
-                page.goto(base + '#/tree')
+                page.goto(base + '#/hive')
                 page.reload()
                 page.wait_for_selector('.gview svg.scene.night .zz')
                 night = page.evaluate("""async () => {
@@ -2408,7 +2414,7 @@ def run(loop_bin, graph, shots):
                 page.wait_for_timeout(500)
                 check(page, page.locator('#held').is_hidden() and page.locator('input.urgent').count() == 0,
                       'Held: no banner and no Urgent tick when not held', failures)
-                page.goto(base + '#/tree')
+                page.goto(base + '#/hive')
                 page.wait_for_selector('.gview .hive .hits [data-k="cluster"]')
                 check(page, page.locator('.gview svg.scene.night, .gview .zz, .gview .bee[data-still]').count() == 0,
                       'Day again once the hold lifts: no night, no z\'s, no still bees', failures)
@@ -2534,7 +2540,7 @@ def run(loop_bin, graph, shots):
                 page.wait_for_selector('details.amsg[data-agent="HIGH-session-a"] textarea')
                 check(page, page.locator('details.amsg[data-agent="HIGH-session-a"] textarea').input_value() == 'from the tree',
                       'Hive: the draft is shared with the Status tab', failures)
-                page.goto(base + '#/tree')
+                page.goto(base + '#/hive')
                 page.wait_for_selector('.hinfo details.amsg[data-agent="HIGH-session-a"] textarea')
                 before_msgs = set((repo / 'messages' / ha_job).glob('*.json')) if (repo / 'messages' / ha_job).exists() else set()
                 page.locator('.hinfo details.amsg button.primary').click()

@@ -400,7 +400,7 @@ details.addlink .newentry input { font: inherit; padding: 6px 8px; border-radius
 .wdoi { font: 13px ui-monospace, monospace; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); width: 15em; max-width: 100%; }
 .status.ask-note { color: var(--wait); font-weight: 600; }
 
-/* Tree */
+/* Hive tab: the growth tree and the hive */
 .ghead { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 8px; }
 .gstat { display: grid; line-height: 1.2; }
 .gstat b { font-size: 20px; }
