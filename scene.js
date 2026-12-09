@@ -1,4 +1,4 @@
-// The Tree tab's scene: the growth tree (growth.js) and the hive (hive.js), as one drawing.
+// The Hive tab's scene: the growth tree (growth.js) and the hive (hive.js), as one drawing.
 // The tree stands on the meadow in a gap to the comb's right; the comb hangs from a bough, which is the tree's own
 // branch once the tree has grown up to it, and until then reaches in from beyond the scene's right edge. Coordinates are
 // the hive's blocks (y down, the meadow at L.surface, the bough's top at L.roof); the tree is drawn at SCALE blocks per
