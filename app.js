@@ -2370,14 +2370,14 @@
       doing.length ? el('div', { class: 'alinks' }, 'Doing: ', doing.map((t) => `${t.id} ${t.title}`).join('; ')) : null,
       a.why ? el('div', { class: 'awhy' }, a.why) : null);
   }
-  // GOD's badger (hive.js L.badger): what it is, its latest profile, its open questions and other open entries
+  // GOD's hummingbird (hive.js L.badger): what it is, its latest profile, its open questions and other open entries
   // (H.godEntries over index.json) and its tasks under way.
   function badgerInfo(bd) {
     const a = bd.agent, g = H.godEntries(index.items, a.name), doing = allTasks.filter((t) => t.for === a.name && t.status === 'doing');
     const link = (it) => el('a', { href: `#/item/${it.id}`, class: 'alink' + (it.blocking_now ? ' blocking' : '') }, el('b', {}, it.id), ` ${(it.title || '').slice(0, 80)}`);
     return el('div', {},
       el('div', { class: 'arow' }, el('b', {}, a.name), a.state ? el('span', { class: `badge hmood ${H.moodOf(a)}` }, MOOD_TEXT[H.moodOf(a)]) : null,
-        el('span', { class: 'who' }, ' · GOD, a badger: profiles the agent setup and asks two ideas a day')),
+        el('span', { class: 'who' }, ' · GOD, the hummingbird: profiles the agent setup and asks two ideas a day')),
       el('div', { class: 'alinks badgerprofile' }, 'Latest profile: ', g.profile ? link(g.profile) : 'none posted yet'),
       el('div', { class: 'alinks badgerqs' }, g.questions.length ? ['Open questions: ', ...g.questions.map(link)] : 'No open questions'),
       g.open.length ? el('div', { class: 'alinks' }, 'Also open: ', ...g.open.map(link)) : null,
@@ -2392,7 +2392,7 @@
     const link = (it) => el('a', { href: `#/item/${it.id}`, class: 'alink' + (it.blocking_now ? ' blocking' : '') }, el('b', {}, it.id), ` ${(it.title || '').slice(0, 80)}`);
     return el('div', {},
       el('div', { class: 'arow' }, el('b', {}, a.name), a.state ? el('span', { class: `badge hmood ${H.moodOf(a)}` }, MOOD_TEXT[H.moodOf(a)]) : null,
-        el('span', { class: 'who' }, ' · the triage owl: sorts GitHub issues into the next release or a later version')),
+        el('span', { class: 'who' }, ' · issue triage, the spider on its web: sorts GitHub issues into the next release or a later version')),
       el('div', { class: 'alinks owlissues' }, el('a', { href: '#/issues', class: 'alink' + (c.needs_review ? ' blocking' : '') },
         issuesDoc ? `${c.needs_review || 0} need your review, ${c.untriaged || 0} untriaged, ${c.open || 0} open` : 'No issues synced yet'), ' · Issues tab'),
       mine.length ? el('div', { class: 'alinks' }, 'Open entries: ', ...mine.map(link)) : null,
@@ -2704,8 +2704,8 @@
       el('span', {}, el('b', {}, 'Trails'), ' messages between them (last 50); gold ones are with LOOP'),
       el('span', {}, el('b', {}, '!'), ' idle with work: a task to do, neither working nor blocked (the maintainer is told)'),
       L.guard ? el('span', {}, el('b', {}, 'Guard bee'), ' the maintainer, under the session it is working with') : null,
-      L.badger ? el('span', {}, el('b', {}, 'Badger'), ' GOD, at the left: its profile of the agent setup and its questions') : null,
-      L.owl ? el('span', {}, el('b', {}, 'Owl'), ' the issue triage agent, at the right: GitHub issues to triage and those needing your review') : null,
+      L.badger ? el('span', {}, el('b', {}, 'Hummingbird'), ' GOD, at the left: its profile of the agent setup and its questions') : null,
+      L.owl ? el('span', {}, el('b', {}, 'Spider'), ' the issue triage agent, on its web under the bough: GitHub issues to triage and those needing your review') : null,
       el('span', {}, el('b', {}, 'Birds'), ' deadlines: nearer and bigger as they come due; a passed one is a crow in the tree'),
       el('span', {}, el('b', {}, 'Sun'), ` weekly usage, rising at 0% on the left and setting at ${SC.SUN_PCT}% on the right`),
       night ? el('span', {}, el('b', {}, 'Night'), sky.held ? ' usage held until the reset: z\'s asleep; an urgent message wakes its agent'

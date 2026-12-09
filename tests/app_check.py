@@ -741,8 +741,10 @@ def check_issues(browser, base, loop_bin, tmp, vp, label, shots, failures):
     page.wait_for_selector('svg .owl')
     box = page.evaluate("(() => { const o = document.querySelector('svg .owl').getBoundingClientRect();"
                         " const hits = [...document.querySelectorAll('[data-k=cluster], [data-k=honey]')].map((h) => h.getBoundingClientRect().right);"
-                        " return {o: o.left, hive: Math.max(...hits)}; })()")
-    check(page, box['o'] >= box['hive'], f'Tree: the owl stands right of every cluster and the flowers ({box})', failures)
+                        " const c = document.querySelector('.gview .hive .comb').getBoundingClientRect();"
+                        " return {o: o.left, hive: Math.max(...hits), top: o.top - c.top, foot: c.bottom - o.bottom}; })()")
+    check(page, box['o'] >= box['hive'] and abs(box['top']) < 3 and box['foot'] > 0,
+          f'Tree: the triage session\'s web hangs from the bough, right of every cluster and the flowers ({box})', failures)
     page.locator('[data-k="owl"]').dispatch_event('click')
     page.wait_for_selector('.owlissues')
     info = page.locator('.owlissues').inner_text()
@@ -2270,7 +2272,7 @@ def run(loop_bin, graph, shots):
                 sky_at(pct=26, held=False, override=False)
                 walk = page.evaluate("() => document.querySelector('.gview .guard').style.transition")
                 check(page, walk == '', f'Guard bee: no walk while it stays put {walk!r}', failures)
-                # GOD (named GOD or god-...) is a badger with a notepad at the meadow's left edge, not a cluster; tapped, its
+                # GOD (named GOD or god-...) is a hummingbird with a notepad hovering left of the comb, not a cluster; tapped, its
                 # latest profile and its open questions (items from GOD in index.json).
                 pq = loop(loop_bin, repo, 'post', 'question', 'Trial a cheaper model for specified work?', '--from', 'GOD')
                 pc = loop(loop_bin, repo, 'post', 'review', 'Agent setup profile: where the tokens go', '--from', 'GOD', '--importance', 'med',
@@ -2283,10 +2285,13 @@ def run(loop_bin, graph, shots):
                 page.locator(f'{F} .hits [data-k="badger"]').dispatch_event('click')
                 gi = page.locator('.hinfo').inner_text()
                 clusters = page.evaluate("() => [...document.querySelectorAll('.gview .hive text')].map((t) => t.textContent)")
-                check(page, page.locator('.gview .badger').count() == 1 and not any('god-agent' in h for h in clusters)
+                hovers = page.evaluate("""() => { const b = document.querySelector('.gview .badger').getBoundingClientRect(),
+                    c = document.querySelector('.gview .hive .comb').getBoundingClientRect();
+                    return b.right <= c.left + 1 && b.top >= c.top - 1 && b.bottom <= c.bottom; }""")
+                check(page, page.locator('.gview .badger').count() == 1 and hovers and not any('god-agent' in h for h in clusters)
                       and re.search(rf'Latest profile:\s*{pc}', gi) and re.search(rf'Open questions:\s*{pq}', gi)
                       and page.locator(f'.hinfo a[href="#/item/{pc}"]').count() == 1,
-                      f'Badger: GOD at the left edge, no cluster; tapped, its profile and open questions {gi!r}', failures)
+                      f'Hummingbird: GOD left of the comb, no cluster; tapped, its profile and open questions {gi!r}', failures)
                 if shots:
                     page.screenshot(path=f'{shots}/{label}-badger.png', full_page=True)
                 page.keyboard.press('Escape')

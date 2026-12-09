@@ -11,8 +11,8 @@
 // messaged each other (state/messages.json, the last 50) are joined by a trail bees walk, through a gallery below the
 // clusters; messages with LOOP go up the comb and along under the bough to the queen. The maintainer is a guard bee
 // under the cluster of the session it is working with (status.json usage.maintainer). GOD, the session that profiles
-// the agent setup, is a badger with a notepad on the meadow at the left edge; the issue triage session is an owl on a
-// stump with its list of issues, at the right edge. In the app's scene (scene.js) the growth tree stands on the meadow
+// the agent setup, is a hummingbird with a notepad hovering left of the comb; the issue triage session is a spider on a
+// web under the bough to the comb's right, its list of issues caught in the web. In the app's scene (scene.js) the growth tree stands on the meadow
 // to the comb's right (layout's opts.gap), and the bough is its branch.
 (function (root, factory) {
   const api = factory();
@@ -88,9 +88,9 @@
     bee: '#231a12', beeGold: '#f4b730', beeFuzz: '#6b4a25', wing: '#f1f7ff', wingLine: '#7f93a8', crown: '#f7c948', crownLine: '#8a5a12',
     spear: '#5b4026', spearTip: '#c9ced4', stem: '#5d7748', petal: '#fbfaf4', eye: '#f2c14e', eyeLight: '#fff6d2', off: '#6d665e',
     label: '#33281b', labelQuiet: '#5c554c', inkUnder: '#fbf0cf',
-    badger: '#8b8984', badgerBack: '#6c6a66', badgerDark: '#24201c', badgerWhite: '#f4f1ea', paper: '#fbf6e4', paperLine: '#8fb3d9',
-    pencil: '#e8b13a',
-    owl: '#9a7650', owlBack: '#6e5236', owlFace: '#e9d8b8', owlEye: '#f2c14e', owlDark: '#2a1f16', stump: '#6b4f33', stumpTop: '#b8956b',
+    paper: '#fbf6e4', paperLine: '#8fb3d9', paperEdge: '#6c6a66',
+    hum: '#2f9e6e', humDark: '#1f6f4f', humBelly: '#e9efe2', ruby: '#c8324a', beak: '#24201c',
+    web: '#7b838d', spider: '#2a1f16', spiderMark: '#e9d8b8',
   };
 
   // A cluster's design, fixed by its name.
@@ -132,11 +132,13 @@
   const LABEL = 3.4;        // from a cluster's foot to its name's baseline
   const AIR = 16;           // open air between the comb's foot and the meadow, where the bees fly
   const SOIL = 4;           // ground drawn below the meadow's surface
-  const BADGER_ROOM = 11;   // blocks of meadow (before the badger's scale) added at the left edge for GOD's badger
-  // GOD: the session that profiles the agent setup (Hugh, 2026-11-27), named badger, GOD or god-...
+  const BADGER_ROOM = 11;   // blocks of sky (before the bird's scale) added at the left edge for GOD's hummingbird
+  // GOD: the session that profiles the agent setup (Hugh, 2026-11-27), named badger, GOD or god-...; drawn as a
+  // hummingbird (Hugh, Q-0002).
   const isGod = (name) => /^(god|badger)\b/i.test(String(name || ''));
-  const OWL_ROOM = 9;       // blocks of meadow (before the owl's scale) added at the right edge for the triage owl
-  // The issue triage session (Hugh, 2026-12-01): its name starts issue-triage or has the word owl.
+  const OWL_ROOM = 9;       // blocks under the bough (before the web's scale) added to the comb's right for the triage owl's web
+  // The issue triage session (Hugh, 2026-12-01): its name starts issue-triage or has the word owl; drawn as a spider
+  // on a web (Hugh, Q-0002).
   const isOwl = (name) => /^issue-triage|(^|[-_ ])owl([-_ ]|$)/i.test(String(name || ''));
 
   // The comb's cells are hexagons standing on a corner, R from centre to corner, in rows hanging from the bough: CW
@@ -213,15 +215,16 @@
   // A cluster's size is the session's tokens since the weekly reset (agent.week_tokens.total): its width runs from
   // HOME_W[0] to HOME_W[1] with the square root of its share of the largest session's tokens, so its area follows
   // the tokens and a small session stays visible. Without token figures it is NO_TOKENS_W wide. cl.tokens: its tokens.
-  // opts.gap: blocks of open meadow to the comb's right, where the app's tree stands (L.gap: {x0, x1, cx}).
+  // opts.gap: blocks of open meadow to the right of the comb (and of the web), where the app's tree stands (L.gap: {x0, x1, cx}).
   // opts.maintainer (status.json usage.maintainer: {name, at, why, since, source}): the maintainer is no cluster, and
   // its trails are not drawn; L.guard is its guard bee under the cluster of session `at` (under the queen's chamber
   // when `at` is LOOP or not in the hive): {x, y, k (its scale), cluster (an index in clusters, or -1), agent (its status
   // row, or {name}), at, why, since, source}.
-  // GOD (isGod) is no cluster either, and its trails are not drawn: the meadow gains BADGER_ROOM * k blocks at its left
-  // edge and L.badger is its badger there, on the surface: {x, y, k, agent (its status row)}.
-  // The triage owl (isOwl) likewise: the meadow gains OWL_ROOM * k blocks at its right edge (L.opad) and L.owl is its
-  // owl there, on the surface: {x, y, k, agent}.
+  // GOD (isGod) is no cluster either, and its trails are not drawn: the drawing gains BADGER_ROOM * k blocks at its left
+  // edge (L.pad) and L.badger is its hummingbird hovering there, beside the top of the comb: {x, y, k, agent (its
+  // status row)}.
+  // The triage owl (isOwl) likewise: the drawing gains OWL_ROOM * k blocks to the comb's right (L.opad), before the
+  // tree's gap, and L.owl is its web there, hanging from the bough's underside at (x, y): {x, y, k, agent}.
   function layout(agents, opts = {}) {
     const mt = opts.maintainer && opts.maintainer.name ? opts.maintainer : null;
     const god = (agents || []).find((a) => a && isGod(a.name)) || null;
@@ -249,9 +252,9 @@
     const right = Math.ceil(homes.length / 2), left = homes.length - right;
     const gap = Math.max(0, Math.round(opts.gap || 0));
     const base = Math.max(48, MIDDLE + 2 * Math.max(right, left, 1) * COL + 2 * MARGIN);
-    const bk = Math.max(1, (base + gap) / 100);                // the badger's scale, as the guard's
-    const pad = god ? Math.ceil(BADGER_ROOM * bk) : 0;        // the badger's strip at the left edge
-    const opad = owl ? Math.ceil(OWL_ROOM * bk) : 0;        // the owl's strip at the right edge
+    const bk = Math.max(1, (base + gap) / 100);                // the hummingbird's and the web's scale, as the guard's
+    const pad = god ? Math.ceil(BADGER_ROOM * bk) : 0;        // the hummingbird's strip at the left edge
+    const opad = owl ? Math.ceil(OWL_ROOM * bk) : 0;        // the web's strip, right of the comb
     const width = base + gap + pad + opad;
     const fx = pad + base / 2, bough = SKY, top0 = bough + HOME_TOP;
     const gallery = top0 + TIER + HOME_H + LABEL + 3;
@@ -302,7 +305,7 @@
     });
     const L = { width, height, roof: bough - BOUGH, bough, foot, surface, gallery, patch, flowers, clusters: list, pad, opad,
       comb: { x0: pad + 2, y0: bough, x1: pad + base - 2, y1: foot },
-      gap: gap ? { x0: pad + base, x1: pad + base + gap, cx: pad + base + gap / 2 } : null };
+      gap: gap ? { x0: pad + base + opad, x1: pad + base + opad + gap, cx: pad + base + opad + gap / 2 } : null };
     L.paths = pathsOf(L, opts.messages);
     if (mt) {
       const n = list.findIndex((h) => h.kind === 'home' && h.name === mt.at);
@@ -314,8 +317,8 @@
         agent: (agents || []).find((a) => a && a.name === mt.name) || { name: mt.name },
         at: mt.at || null, why: mt.why || null, since: mt.since || null, source: mt.source || null };
     }
-    if (god) L.badger = { x: pad * 0.6, y: surface, k: bk, agent: god };
-    if (owl) L.owl = { x: width - opad * 0.5, y: surface, k: bk, agent: owl };
+    if (god) L.badger = { x: pad * 0.5, y: bough + 2 + 3 * bk, k: bk, agent: god };
+    if (owl) L.owl = { x: pad + base + opad / 2 - 0.5, y: bough, k: bk, agent: owl };
     return L;
   }
 
@@ -423,41 +426,36 @@
     + `<path d="M1.05 0.8 L1.05 -1.6" stroke="${C.spear}" stroke-width="0.16" stroke-linecap="round"/>`
     + `<path d="M0.78 -1.5 L1.05 -2.3 L1.32 -1.5 Z" fill="${C.spearTip}"/>`
     + `<path d="M0.5 0.25 L1.05 -0.1" stroke="${C.bee}" stroke-width="0.14" stroke-linecap="round"/>`;
-  // GOD's badger, facing right on the surface (y = 0), writing on the notepad propped in front of it with a pencil
-  // in its raised front paw (about 8.4 x 3.2 blocks before its scale; x from -3.4 to 5).
-  const BADGER = `<g fill="${C.badgerDark}"><rect x="-2.3" y="-0.8" width="0.55" height="0.8" rx="0.2"/>`
-    + '<rect x="-1.4" y="-0.8" width="0.55" height="0.8" rx="0.2"/><rect x="0.2" y="-0.8" width="0.55" height="0.8" rx="0.2"/></g>'
-    + `<ellipse cx="-3" cy="-1.55" rx="0.45" ry="0.25" fill="${C.badgerBack}"/>`
-    + `<ellipse cx="-0.7" cy="-1.45" rx="2.4" ry="1.05" fill="${C.badger}"/>`
-    + `<path d="M-2.9 -1.7 Q-0.8 -2.75 1.3 -1.9 Q-0.8 -2.15 -2.9 -1.7 Z" fill="${C.badgerBack}"/>`
-    + `<path d="M1 -1.1 Q2 -0.7 3 -1" stroke="${C.badgerDark}" stroke-width="0.45" stroke-linecap="round" fill="none"/>`
-    + `<path d="M0.85 -2.45 Q2.5 -2.55 3.65 -1.6 Q2.5 -0.95 0.85 -1 Z" fill="${C.badgerDark}"/>`
-    + `<path d="M0.85 -2.45 Q2.5 -2.55 3.65 -1.62 Q2.4 -2.05 0.9 -2.02 Z" fill="${C.badgerWhite}" stroke="${C.badgerBack}" stroke-width="0.07"/>`
-    + `<path d="M0.95 -1.38 Q2.3 -1.42 3.45 -1.52 Q2.5 -0.98 0.95 -1.02 Z" fill="${C.badgerWhite}"/>`
-    + `<circle cx="1.05" cy="-2.42" r="0.3" fill="${C.badgerWhite}" stroke="${C.badgerBack}" stroke-width="0.07"/><circle cx="1.05" cy="-2.42" r="0.18" fill="${C.badgerDark}"/>`
-    + `<circle cx="2.35" cy="-1.74" r="0.13" fill="${C.badgerWhite}"/><circle cx="2.39" cy="-1.74" r="0.07" fill="${C.badgerDark}"/>`
-    + `<circle cx="3.62" cy="-1.6" r="0.17" fill="${C.badgerDark}"/>`
-    + `<g transform="rotate(-8 4.1 0)"><rect x="3.4" y="-3.2" width="1.6" height="3.2" rx="0.12" fill="${C.paper}" stroke="${C.badgerBack}" stroke-width="0.08"/>`
-    + `<rect x="3.4" y="-3.2" width="1.6" height="0.35" fill="${C.badgerBack}"/>`
-    + `<path d="M3.65 -2.5 H4.75 M3.65 -2 H4.75 M3.65 -1.5 H4.5 M3.65 -1 H4.75 M3.65 -0.5 H4.3" stroke="${C.paperLine}" stroke-width="0.09"/></g>`
-    + `<path d="M3.05 -1 L3.8 -0.5" stroke="${C.pencil}" stroke-width="0.2" stroke-linecap="round"/>`
-    + `<circle cx="3" cy="-1" r="0.24" fill="${C.badgerDark}"/>`;
-  // The triage owl, facing left (towards the comb) on a stump on the surface (y = 0), with its list of issues pinned
-  // to the stump (about 4.6 x 6 blocks before its scale; x from -2.3 to 2.3, y from -6 to 0).
-  const OWL = `<path d="M-1.6 0 L-1.4 -1.9 L1.4 -1.9 L1.6 0 Z" fill="${C.stump}"/>`
-    + `<ellipse cx="0" cy="-1.9" rx="1.4" ry="0.3" fill="${C.stumpTop}"/>`
-    + `<g transform="rotate(4 -1.3 -1)"><rect x="-2.3" y="-1.75" width="1.25" height="1.55" rx="0.08" fill="${C.paper}" stroke="${C.owlBack}" stroke-width="0.06"/>`
-    + `<path d="M-2.1 -1.4 H-1.25 M-2.1 -1.05 H-1.25 M-2.1 -0.7 H-1.45" stroke="${C.paperLine}" stroke-width="0.08"/>`
-    + `<circle cx="-2.05" cy="-1.4" r="0.07" fill="${C.alert}"/></g>`
-    + `<ellipse cx="0.15" cy="-3.55" rx="1.25" ry="1.7" fill="${C.owl}"/>`
-    + `<path d="M0.55 -4.6 Q1.6 -3.4 1.05 -2.2 Q0.7 -3.3 0.55 -4.6 Z" fill="${C.owlBack}"/>`
-    + `<ellipse cx="-0.05" cy="-3.1" rx="0.75" ry="1" fill="${C.owlFace}" opacity="0.55"/>`
-    + `<path d="M-0.95 -5.05 L-0.85 -5.95 L-0.35 -5.2 Z M0.75 -5.05 L0.75 -5.95 L0.25 -5.2 Z" fill="${C.owlBack}"/>`
-    + `<ellipse cx="-0.1" cy="-4.6" rx="1.05" ry="0.72" fill="${C.owlFace}"/>`
-    + `<circle cx="-0.55" cy="-4.62" r="0.36" fill="${C.owlEye}"/><circle cx="0.35" cy="-4.62" r="0.36" fill="${C.owlEye}"/>`
-    + `<circle cx="-0.63" cy="-4.6" r="0.18" fill="${C.owlDark}"/><circle cx="0.27" cy="-4.6" r="0.18" fill="${C.owlDark}"/>`
-    + `<path d="M-0.25 -4.3 L-0.05 -4.3 L-0.15 -3.95 Z" fill="${C.pencil}"/>`
-    + `<path d="M-0.4 -1.95 v-0.25 M-0.25 -1.95 v-0.3 M0.35 -1.95 v-0.25 M0.5 -1.95 v-0.3" stroke="${C.pencil}" stroke-width="0.12" stroke-linecap="round"/>`;
+  // GOD's hummingbird, hovering at (0, 0) and facing right, towards the comb: its wings a blur above it, its notepad
+  // hanging from its feet (about 6.4 x 5.2 blocks before its scale; x from -3 to 3.4, y from -2.3 to 2.9).
+  const HUMMINGBIRD = wing(-0.35, -1.3, 1.5, 0.5, -38) + wing(-0.95, -1.05, 1.4, 0.45, -72)
+    + `<path d="M-1.4 0.3 L-3 0.95 L-2.6 0.25 L-3 -0.15 L-1.5 -0.25 Z" fill="${C.humDark}"/>`
+    + `<ellipse cx="-0.3" cy="0.1" rx="1.4" ry="0.64" transform="rotate(-18 -0.3 0.1)" fill="${C.hum}"/>`
+    + `<ellipse cx="-0.05" cy="0.38" rx="0.95" ry="0.3" transform="rotate(-18 -0.05 0.38)" fill="${C.humBelly}"/>`
+    + `<circle cx="1.05" cy="-0.55" r="0.56" fill="${C.hum}"/><ellipse cx="1.02" cy="-0.16" rx="0.44" ry="0.25" fill="${C.ruby}"/>`
+    + `<circle cx="1.24" cy="-0.66" r="0.11" fill="${C.beak}"/>`
+    + `<path d="M1.5 -0.6 L3.4 -0.42" stroke="${C.beak}" stroke-width="0.12" stroke-linecap="round"/>`
+    + `<path d="M-0.35 0.7 V1.35 M0.45 0.55 V1.35" stroke="${C.beak}" stroke-width="0.07"/>`
+    + `<rect x="-0.85" y="1.35" width="1.8" height="1.5" rx="0.1" fill="${C.paper}" stroke="${C.paperEdge}" stroke-width="0.08"/>`
+    + `<rect x="-0.85" y="1.35" width="1.8" height="0.3" fill="${C.paperEdge}"/>`
+    + `<path d="M-0.6 1.95 H0.7 M-0.6 2.25 H0.7 M-0.6 2.55 H0.3" stroke="${C.paperLine}" stroke-width="0.09"/>`;
+  // The triage owl's web, hanging from the bough's underside at (0, 0): two threads down to a web of eight spokes and
+  // three rings round its hub at (0, 4.6), the spider on the hub and its list of issues caught in the web (about
+  // 7.2 x 8.3 blocks before its scale; x from -3.6 to 3.6, y from 0 to 8.3).
+  const WEB_HUB = 4.6;
+  const spoke = (k, r) => `${f(Math.cos((k + 0.5) * Math.PI / 4) * r)} ${f(WEB_HUB + Math.sin((k + 0.5) * Math.PI / 4) * r)}`;
+  const SPIDER = `<g fill="none" stroke="${C.web}" stroke-width="0.1" stroke-linejoin="round">`
+    + `<path d="M-2.7 0 L${spoke(5, 3.6)} M2.7 0 L${spoke(6, 3.6)} M0 0 V1.3"/>`
+    + `<path d="${[...Array(8).keys()].map((k) => `M0 ${WEB_HUB} L${spoke(k, 3.6)}`).join(' ')}"/>`
+    + [1.2, 2.4, 3.6].map((r) => `<path d="M${[...Array(8).keys()].map((k) => spoke(k, r)).join(' L')} Z"/>`).join('') + '</g>'
+    + `<g transform="rotate(9 1.9 6.3)"><rect x="1.3" y="5.55" width="1.25" height="1.55" rx="0.08" fill="${C.paper}" stroke="${C.paperEdge}" stroke-width="0.06"/>`
+    + `<path d="M1.5 5.9 H2.35 M1.5 6.25 H2.35 M1.5 6.6 H2.15" stroke="${C.paperLine}" stroke-width="0.08"/>`
+    + `<circle cx="1.55" cy="5.9" r="0.07" fill="${C.alert}"/></g>`
+    + `<path d="M-0.3 4.2 L-1.15 3.45 L-1.75 3.75 M-0.35 4.45 L-1.3 4.3 L-1.9 4.75 M-0.35 4.7 L-1.25 5.1 L-1.6 5.75 M-0.25 4.9 L-0.9 5.7 L-0.95 6.35`
+    + ` M0.3 4.2 L1.15 3.45 L1.75 3.75 M0.35 4.45 L1.3 4.3 L1.9 4.75 M0.35 4.7 L1.25 5.1 L1.6 5.75 M0.25 4.9 L0.9 5.7 L0.95 6.35"`
+    + ` fill="none" stroke="${C.spider}" stroke-width="0.13" stroke-linecap="round" stroke-linejoin="round"/>`
+    + `<ellipse cx="0" cy="5.05" rx="0.62" ry="0.8" fill="${C.spider}"/><circle cx="0" cy="4.2" r="0.42" fill="${C.spider}"/>`
+    + `<path d="M0 4.7 V5.45 M-0.28 5 H0.28" stroke="${C.spiderMark}" stroke-width="0.1" stroke-linecap="round"/>`;
   const SCALE = 1.15;
   // A bee's transform: moved to p, turned to its heading, never upside down (mirrored when heading left).
   function beePose(p) {
@@ -547,7 +545,7 @@
   // glow as <circle class="glow" data-role=<role>>; a blocked cluster has <path class="caps"> and its bee, <g class="sealed">, faint under them.
   // hits holds the tap targets: data-k="cluster" (a group per cluster, data-i its index in layout().clusters; LOOP's holds the
   // flower patch too), data-k="honey" (the honey in a cluster: data-i its cluster index), data-k="path" (data-i its index
-  // in layout().paths), and the guard's, the badger's and the owl's.
+  // in layout().paths), and the guard's, the hummingbird's (data-k="badger") and the web's (data-k="owl").
   // opts.scene (for scene.js): no sky (the scene draws it), the meadow runs over opts.span [x0, x1], and the bough runs
   // on to x = opts.boughTo (the tree's trunk, or off the scene); on its own it ends at the drawing's right edge.
   // opts.night (see layout): an asleep cluster's bees sit still on its cluster (data-still, the app leaves them), the
@@ -633,19 +631,19 @@
       guard = `<g class="guard" data-at="${esc(bt.at || '')}" data-x="${f(bt.x)}" data-y="${f(bt.y)}" data-s="${f(k)}" transform="translate(${f(bt.x)} ${f(bt.y)}) scale(${f(k)})">${GUARD}</g>`;
       if (!opts.mini) hits += `<rect data-k="guard" x="${f(bt.x - 2 * k)}" y="${f(bt.y - 2.4 * k)}" width="${f(3.6 * k)}" height="${f(3.4 * k)}"/>`;
     }
-    // GOD's badger (L.badger): <g class="badger"> on the meadow; its tap target is data-k="badger".
+    // GOD's hummingbird (L.badger): <g class="badger"> hovering left of the comb; its tap target is data-k="badger".
     let badger = '';
     const bd = L.badger;
     if (bd) {
-      badger = `<g class="badger" transform="translate(${f(bd.x)} ${f(bd.y)}) scale(${f(bd.k)})">${BADGER}</g>`;
-      if (!opts.mini) hits += `<rect data-k="badger" x="${f(bd.x - 3.5 * bd.k)}" y="${f(bd.y - 3.6 * bd.k)}" width="${f(8.6 * bd.k)}" height="${f(4 * bd.k)}"/>`;
+      badger = `<g class="badger" transform="translate(${f(bd.x)} ${f(bd.y)}) scale(${f(bd.k)})">${HUMMINGBIRD}</g>`;
+      if (!opts.mini) hits += `<rect data-k="badger" x="${f(bd.x - 3.1 * bd.k)}" y="${f(bd.y - 2.4 * bd.k)}" width="${f(6.6 * bd.k)}" height="${f(5.4 * bd.k)}"/>`;
     }
-    // The triage owl (L.owl): <g class="owl"> on the meadow at the right edge; its tap target is data-k="owl".
+    // The triage owl's web (L.owl): <g class="owl"> under the bough, right of the comb; its tap target is data-k="owl".
     let owlG = '';
     const ow = L.owl;
     if (ow) {
-      owlG = `<g class="owl" transform="translate(${f(ow.x)} ${f(ow.y)}) scale(${f(ow.k)})">${OWL}</g>`;
-      if (!opts.mini) hits += `<rect data-k="owl" x="${f(ow.x - 2.4 * ow.k)}" y="${f(ow.y - 6.1 * ow.k)}" width="${f(4.8 * ow.k)}" height="${f(6.2 * ow.k)}"/>`;
+      owlG = `<g class="owl" transform="translate(${f(ow.x)} ${f(ow.y)}) scale(${f(ow.k)})">${SPIDER}</g>`;
+      if (!opts.mini) hits += `<rect data-k="owl" x="${f(ow.x - 3.7 * ow.k)}" y="${f(ow.y)}" width="${f(7.4 * ow.k)}" height="${f(8.4 * ow.k)}"/>`;
     }
     const body = (opts.scene ? '' : `<rect width="${L.width}" height="${L.surface}" fill="${C.sky}"/>`)
       + `<rect ${sx0 ? `x="${f(sx0)}" ` : ''}y="${L.surface}" width="${f(sx1 - sx0)}" height="${f(L.height - L.surface)}" fill="${C.soil}"/>`
