@@ -70,7 +70,7 @@ test('a state reached after `now` is not reached yet; an entry made after `now` 
 test('topic paths: the collection and its parents; _work and no collection grow only the trunk', () => {
   assert.deepEqual(G.topicPath(inZ('physiology / cardiac / valves')),
     ['physiology', 'physiology / cardiac', 'physiology / cardiac / valves']);
-  assert.deepEqual(G.topicPath(inZ('_work / papers / cuflynx')), []);
+  assert.deepEqual(G.topicPath(inZ('_work / papers / webapp')), []);
   assert.deepEqual(G.topicPath({}), []);
 });
 

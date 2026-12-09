@@ -16,29 +16,29 @@
 
   const prKey = (url) => { const m = PR.exec(url || ''); return m ? `${m[1]}/${m[2]}#${m[3]}`.toLowerCase() : null; };
 
-  // What waiting task `t` waits on -> {kind: item | pr | task | text | none, on, finbar, review?, owner?, merge?, repo?, n?}.
-  // Only an open, unanswered loop item is Finbar's to act on (finbar: true). A PR names the open review item that
+  // What waiting task `t` waits on -> {kind: item | pr | task | text | none, on, hugh, review?, owner?, merge?, repo?, n?}.
+  // Only an open, unanswered loop item is Hugh's to act on (hugh: true). A PR names the open review item that
   // covers it, if any (an approved PR has a merge task, which waits name instead); a task names its owner, and a
   // merge task (one with a `pr`) the PR it merges. items: index.json items; tasks: all tasks.
   function waitOf(t, items, tasks) {
     const on = t.waiting_on || '';
-    if (!on) return { kind: 'none', on, finbar: false };
+    if (!on) return { kind: 'none', on, hugh: false };
     if (ITEM.test(on)) {
       const it = items.find((x) => x.id === on);
-      return { kind: 'item', on, finbar: !!it && OPEN.includes(it.section), answered: !!it && !OPEN.includes(it.section) };
+      return { kind: 'item', on, hugh: !!it && OPEN.includes(it.section), answered: !!it && !OPEN.includes(it.section) };
     }
     const pr = PR.exec(on);
     if (pr) {
       const key = prKey(on);
       const review = items.find((x) => x.kind === 'review' && OPEN.includes(x.section) && (x.links || []).some((l) => prKey(l) === key));
-      return { kind: 'pr', on, finbar: false, repo: pr[2], n: pr[3], review: review ? review.id : null };
+      return { kind: 'pr', on, hugh: false, repo: pr[2], n: pr[3], review: review ? review.id : null };
     }
     if (TASK.test(on)) {
       const other = tasks.find((x) => x.id === on);
       const m = other && PR.exec(other.pr || '');
-      return { kind: 'task', on, finbar: false, owner: other ? other.for : null, merge: m ? `${m[2]} #${m[3]}` : null };
+      return { kind: 'task', on, hugh: false, owner: other ? other.for : null, merge: m ? `${m[2]} #${m[3]}` : null };
     }
-    return { kind: 'text', on, finbar: false };
+    return { kind: 'text', on, hugh: false };
   }
 
   // The live state an agent's tasks are shown under -> {key: working | blocked | idle, label}. rows: status.json agents.

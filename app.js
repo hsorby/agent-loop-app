@@ -81,7 +81,7 @@
   }
 
   // Session priorities (state/priorities.json {name: {priority, set_at, set_by}}): the order everywhere (LOOP,
-  // IMPLEMENT, then high, med, low), the anthome lights and sizes. Finbar sets one in the Status tab: it is saved as
+  // IMPLEMENT, then high, med, low), the anthome lights and sizes. Hugh sets one in the Status tab: it is saved as
   // priority_requests/<stamp>.json and the ledger applies it within two minutes. Until then it is kept on this device
   // (across reloads) and shown as if applied, marked "sent".
   let priorities = {};
@@ -172,7 +172,7 @@
     ['Accept and close', 'Accept and close', 'Recipients can still read the page, but it takes no new entries.'],
   ];
   const COLLAB_MORE = [['Accept and take down', 'Accept and take down', 'Closes the entry and deletes the shared page: the link stops working.']];
-  const COLLAB_VIEWER = 'https://finbarargus.github.io/Finbar_loop_app/collab.html';
+  const COLLAB_VIEWER = 'https://hsorby.github.io/agent-loop-app/collab.html';
   // The open link asks for a name; a named person's own link (`loop` collab_link) adds their token after the key.
   const collabLink = (c, person) => (c && c.page && c.key
     ? `${COLLAB_VIEWER}#${c.page}.${c.key}${person ? `.${person.token}` : ''}` : null);
@@ -359,7 +359,7 @@
     halveItems();
   }
   // Each item's half of the board: Now, Sending (it waits on its session) or Later (set aside). An item in Sending
-  // never blocks: its agent has Finbar's reply (the ledger says so too once it reads the send).
+  // never blocks: its agent has Hugh's reply (the ledger says so too once it reads the send).
   function halveItems() {
     index.items.forEach((x) => {
       x.later = laterIn(x);
@@ -369,7 +369,7 @@
   }
   const halfOf = (x) => (x.sending ? 'sending' : x.later ? 'later' : 'now');
 
-  // Now / Later: Finbar sets an open item aside for later. Each toggle writes labels/<id>/<stamp>-later.json or
+  // Now / Later: Hugh sets an open item aside for later. Each toggle writes labels/<id>/<stamp>-later.json or
   // -now.json; the newest file wins (the ledger reads it the same way and drops it when the item closes).
   // The tree is read here, not the index's `later`, so a toggle shows before the ledger rewrites the index.
   const isOpen = (x) => SECTIONS.some(([k]) => k === sectionOf(x));
@@ -381,7 +381,7 @@
     const names = filesIn(`labels/${x.id}`);
     return isOpen(x) && names.length > 0 && names[names.length - 1].endsWith('-later.json');
   }
-  // Sending: Finbar sent something on the item (an answer, verdicts, a comment, a detail request or a revisit) and
+  // Sending: Hugh sent something on the item (an answer, verdicts, a comment, a detail request or a revisit) and
   // waits for its session to respond. Its newest answers/ or requests/ file, named by UTC time, is newer than the
   // index's `responded` (a new version, a detail answered, a reopen). put() adds a sent file to the tree at once, so a
   // send moves the item straight away. An answered item is in Sending only while a request it was sent waits.
@@ -396,7 +396,7 @@
     const sent = Math.max(sentAt(`requests/${x.id}`), open ? sentAt(`answers/${x.id}`) : 0);
     return sent > Date.parse(x.responded);
   }
-  // A Sending card's line: what Finbar sent last, when, and the session it waits on.
+  // A Sending card's line: what Hugh sent last, when, and the session it waits on.
   function sentLine(it) {
     const line = el('div', { class: 'sentline' }, `Waiting on ${it.from.name}`);
     const last = [...filesIn(`answers/${it.id}`).map((n) => ['answers', n]), ...filesIn(`requests/${it.id}`).map((n) => ['requests', n])]
@@ -548,7 +548,7 @@
     list.addEventListener('contextmenu', (e) => { if (drag) e.preventDefault(); });
   }
 
-  // The window for a pair: names both entries, offers the two choices (Finbar, C-0098) and a note, and sends it to LOOP.
+  // The window for a pair: names both entries, offers the two choices (Hugh, C-0098) and a note, and sends it to LOOP.
   const PAIR_CHOICES = [
     ['one', 'Investigate if they could be one review', () => 'The agents check whether the two belong in one entry, and combine them if so.'],
     ['consistency', 'Check consistency and update each', () => 'The agents compare the two and update each one that is out of step.']];
@@ -587,7 +587,7 @@
     document.addEventListener('keydown', esc);
   }
 
-  // A redraw rebuilds the boxes, so a tick waits while Finbar is typing in one (a focused box with text in it; the text
+  // A redraw rebuilds the boxes, so a tick waits while Hugh is typing in one (a focused box with text in it; the text
   // is kept as a draft too). An empty focused box, such as one just sent from, does not hold up the poll.
   const typing = () => { const a = document.activeElement; return !!(a && a.matches('textarea, input[type=text], input:not([type])') && a.value.trim()); };
   function setPoll(fn, ms) {
@@ -1459,7 +1459,7 @@
   // ------------------------------------------------------------ Issues tab
   // GitHub issues of the repos the triage owl watches (state/issues.json, written by `loop issues sync`): each triaged as
   // next release, later or a version, with easy and needs-review flags. Needs-review issues count red, like blocking
-  // items. Finbar's choice on an issue (a version, Reviewed, a note) is saved as issue_requests/<stamp>.json; the ledger
+  // items. Hugh's choice on an issue (a version, Reviewed, a note) is saved as issue_requests/<stamp>.json; the ledger
   // applies it within two minutes and tells the owl. Until then the issue shows "sent" and no longer counts red.
   let issuesDoc = null;
   async function loadIssues() {
@@ -1471,10 +1471,10 @@
   const SENT_KEY = 'loop.issues.sent';
   const issueSent = new Map(Object.entries((() => { try { return JSON.parse(localStorage.getItem(SENT_KEY) || '{}'); } catch (e) { return {}; } })()));
   const saveSent = () => safeSet(SENT_KEY, JSON.stringify(Object.fromEntries(issueSent)));
-  const issuePending = (r) => issueSent.has(r.key) && !(r.decided_by === 'Finbar' && Date.parse(issuesDoc.generated) >= Date.parse(issueSent.get(r.key).at));
-  // Sent: Finbar's choice or note waits for the owl's answer (a `loop issues set` after it, which makes the owl the
+  const issuePending = (r) => issueSent.has(r.key) && !(r.decided_by === 'Hugh' && Date.parse(issuesDoc.generated) >= Date.parse(issueSent.get(r.key).at));
+  // Sent: Hugh's choice or note waits for the owl's answer (a `loop issues set` after it, which makes the owl the
   // last to decide), or for the ledger to apply it. Closed issues leave the list.
-  const issueWaiting = (r) => issuePending(r) || r.decided_by === 'Finbar';
+  const issueWaiting = (r) => issuePending(r) || r.decided_by === 'Hugh';
   // An issue assigned to someone is theirs: it shows only under Assigned (and All), never red.
   const issueMine = (r) => !(r.assignees && r.assignees.length);
   const issueRed = (r) => issueMine(r) && r.needs_review && !issueWaiting(r);
@@ -1543,7 +1543,7 @@
         el('span', { class: 'grow' }), el('span', { class: 'who' }, `${r.author} · ${age(r.created)}`)),
       el('a', { href: r.url, target: '_blank', rel: 'noopener', class: 'ititle' }, r.title),
       r.note ? el('div', { class: 'awhy' }, r.note) : null,
-      r.finbar_note ? el('div', { class: 'who' }, `You: ${r.finbar_note}`) : null,
+      r.hugh_note ? el('div', { class: 'who' }, `You: ${r.hugh_note}`) : null,
       el('div', { class: 'row' }, el('button', { class: 'ghost', onclick: () => { box.hidden = !box.hidden; } }, 'Decide…')),
       box);
   }
@@ -1604,7 +1604,7 @@
   // ------------------------------------------------------------ Tasks: the ledger's task list
   // state/tasks.json (`loop task`): what each session has been given to do, grouped under each agent's live state
   // (state/status.json: working now, blocked, idle), agents in role order. todo reads as "queued". Filters: all,
-  // doing, waiting on Finbar (only open, unanswered loop items: LoopTasks.waitOf); done tasks (shown for
+  // doing, waiting on Hugh (only open, unanswered loop items: LoopTasks.waitOf); done tasks (shown for
   // TASK_DONE_DAYS) are collapsed at the foot.
   const T = window.LoopTasks;
   const TASK_DONE_DAYS = 7;
@@ -1623,15 +1623,15 @@
     if (row.closest('details')) row.closest('details').open = true;
     row.scrollIntoView({ block: 'center' });
   } }, id);
-  // The waiting chip: "waiting on" an item, a PR (Finbar's review item if one covers it, else "not reviewed": an approved
+  // The waiting chip: "waiting on" an item, a PR (Hugh's review item if one covers it, else "not reviewed": an approved
   // PR has a merge task), a task (the PR it merges, or its owner), or text.
   function waitChip(w, titles) {
     const parts = w.kind === 'none' ? ['waiting']
       : w.kind === 'item' ? ['waiting on ', taskSource(w.on, titles), w.answered ? ' (answered)' : '']
-      : w.kind === 'pr' ? ['waiting on ', taskSource(w.on, titles), ...(w.review ? [' (Finbar\'s review ', taskSource(w.review, titles), ')'] : [' (not reviewed)'])]
+      : w.kind === 'pr' ? ['waiting on ', taskSource(w.on, titles), ...(w.review ? [' (Hugh\'s review ', taskSource(w.review, titles), ')'] : [' (not reviewed)'])]
       : w.kind === 'task' ? ['waiting on ', taskJump(w.on), w.merge ? ` (merge ${w.merge})` : w.owner ? ` (${w.owner})` : '']
       : ['waiting on ', w.on];
-    return el('span', { class: `tchip waiting${w.finbar ? ' finbar' : ''}`, 'data-wait': w.kind }, ...parts);
+    return el('span', { class: `tchip waiting${w.hugh ? ' hugh' : ''}`, 'data-wait': w.kind }, ...parts);
   }
   function taskRow(t, ctx, withName) {
     const chip = t.status === 'waiting' ? waitChip(T.waitOf(t, ctx.items, ctx.tasks), ctx.titles)
@@ -1655,7 +1655,7 @@
     const open = tasks.filter((t) => t.status !== 'done');
     const done = tasks.filter((t) => t.status === 'done' && (Date.now() - Date.parse(t.updated)) / 864e5 <= TASK_DONE_DAYS)
       .sort((a, b) => b.updated.localeCompare(a.updated));
-    const inFilter = (t, k) => k === 'all' || (k === 'waiting' ? t.status === 'waiting' && T.waitOf(t, ctx.items, tasks).finbar : t.status === k);
+    const inFilter = (t, k) => k === 'all' || (k === 'waiting' ? t.status === 'waiting' && T.waitOf(t, ctx.items, tasks).hugh : t.status === k);
     const shown = open.filter((t) => inFilter(t, filter));
     const sw = el('div', { class: 'switch' }, TASK_FILTERS.map(([k, label]) => el('button', { class: k === filter ? 'on' : '',
       onclick: () => { safeSet('loop.tasks.filter', k); showTasks(); } }, `${label} (${open.filter((t) => inFilter(t, k)).length})`)));
@@ -1685,7 +1685,7 @@
   }
 
   // ------------------------------------------------------------ Manual: Read, Write, Students, Other
-  // Finbar's own entries: personal/<id>/entry.json plus the files dropped with it. The app writes them;
+  // Hugh's own entries: personal/<id>/entry.json plus the files dropped with it. The app writes them;
   // loop-cron saves papers to Zotero and writes personal/<id>/zotero.json.
 
   const MINE_TABS = [['read', 'Read'], ['write', 'Write'], ['student', 'Students'], ['other', 'Other']];
@@ -2794,7 +2794,7 @@
   }
 
   // quiet: a redraw after the background tree reload, which keeps the scroll position.
-  // Over the weekly limit (the usage guard tripped; state/usage.json "held"): a banner on every tab. What Finbar sends
+  // Over the weekly limit (the usage guard tripped; state/usage.json "held"): a banner on every tab. What Hugh sends
   // is still saved; the loop delivers it after the reset. Send buttons stay enabled.
   let heldNow = false;
   async function drawHeld() {

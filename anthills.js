@@ -1,4 +1,4 @@
-// The ant farm: every agent in state/status.json drawn as a cross-section of the ground (Finbar, 2026-11-24).
+// The ant farm: every agent in state/status.json drawn as a cross-section of the ground (Hugh, 2026-11-24).
 // A pure function of the agents (no clock, no network): the same agents give the same farm on every device.
 // Loaded in the browser (window.LoopHills) and by Node (tests).
 //
@@ -6,7 +6,7 @@
 // scene (scene.js; layout's opts.gap leaves the tree's place to the food's right). Every other session is an anthill on the surface beside it, whose shaft leads down to that
 // session's own chamber, its anthome. Sessions that messaged each other (state/messages.json, the last 50) are joined
 // by a tunnel underground, through a gallery below the homes; messages with LOOP go up the session's shaft and
-// along the surface to the food. A rock on an anthill means that session is blocked on Finbar. Each anthome's shape, contents and lights come from its name, so each looks different; the
+// along the surface to the food. A rock on an anthill means that session is blocked on Hugh. Each anthome's shape, contents and lights come from its name, so each looks different; the
 // colour of its lights is the session's role (HIGH, MED, LOW, IMPLEMENT or other), and the lights are off when the
 // session has stalled or stopped. Working sessions have ants walking from their home up to the surface. The
 // maintainer is a dung beetle underground, under the hill of the session it is working with (status.json usage.maintainer).
@@ -131,10 +131,10 @@
   const GALLERY = 6;        // the band below the homes the tunnels run through
   const LABEL = 3.4;        // from a home's floor to its name's baseline
   const BADGER_ROOM = 11;   // blocks of surface (before the badger's scale) added at the farm's left edge for GOD's badger
-  // GOD: the session that profiles the agent setup (Finbar, 2026-11-27), named badger, GOD or god-...
+  // GOD: the session that profiles the agent setup (Hugh, 2026-11-27), named badger, GOD or god-...
   const isGod = (name) => /^(god|badger)\b/i.test(String(name || ''));
   const OWL_ROOM = 9;       // blocks of surface (before the owl's scale) added at the farm's right edge for the triage owl
-  // The issue triage session (Finbar, 2026-12-01): its name starts issue-triage or has the word owl.
+  // The issue triage session (Hugh, 2026-12-01): its name starts issue-triage or has the word owl.
   const isOwl = (name) => /^issue-triage|(^|[-_ ])owl([-_ ]|$)/i.test(String(name || ''));
 
   // agents (status.json agents[]) -> {width, height, surface, food, hills, paths}. hills[0] is LOOP (the food;

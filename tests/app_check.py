@@ -303,7 +303,7 @@ def check_collab(page, ctx, base, loop_bin, repo, tmp, label, shots, failures):
     loop(loop_bin, repo, 'pull')
     out = loop(loop_bin, repo, 'collab-sync', **env)
     c = item()['collab']
-    link = f"https://finbarargus.github.io/Finbar_loop_app/collab.html#{c.get('page')}.{c.get('key')}"
+    link = f"https://hsorby.github.io/agent-loop-app/collab.html#{c.get('page')}.{c.get('key')}"
     page.reload()
     page.wait_for_selector('.collab-copy')
     check(page, 'published' in out and page.locator('.collab-link code').inner_text() == link
@@ -311,7 +311,7 @@ def check_collab(page, ctx, base, loop_bin, repo, tmp, label, shots, failures):
           f'Collab entry: published, its link shown with Copy link {out!r}', failures)
 
     # The shared page, served from the published files; the relay writes to the inbox as the Worker does.
-    pub = remote / 'Finbar_loop_app'
+    pub = remote / 'agent-loop-app'
     sent = []
 
     def pages(route):
@@ -371,13 +371,13 @@ def check_collab(page, ctx, base, loop_bin, repo, tmp, label, shots, failures):
     v.wait_for_selector('.empty >> text=does not open')
     check(v, v.locator('.collab-send').count() == 0, 'Shared page: a wrong key opens nothing', failures)
 
-    # T-0461: named people. Add Jarrah and Hugh in the app: each gets their own link; Jarrah's page greets him, sends his
+    # T-0461: named people. Add Alex and Hugh in the app: each gets their own link; Alex's page greets him, sends his
     # link's token, and what he sends is kept under his name, apart from the open link's.
-    page.locator('.collab-add-names').fill('Jarrah, Hugh')
+    page.locator('.collab-add-names').fill('Alex, Hugh')
     page.locator('.collab-add').click()
-    page.wait_for_selector('.given >> text=Add people: Jarrah, Hugh')
+    page.wait_for_selector('.given >> text=Add people: Alex, Hugh')
     ans = [json.loads(f.read_text()) for f in sorted((repo / 'answers' / cid).glob('*.json'))]
-    check(page, ans[-1].get('choice') == 'Add people' and ans[-1].get('people') == ['Jarrah', 'Hugh'],
+    check(page, ans[-1].get('choice') == 'Add people' and ans[-1].get('people') == ['Alex', 'Hugh'],
           f'Collab entry: Add sends the names {ans[-1]}', failures)
     loop(loop_bin, repo, 'pull')
     out = loop(loop_bin, repo, 'collab-sync', **env)
@@ -386,14 +386,14 @@ def check_collab(page, ctx, base, loop_bin, repo, tmp, label, shots, failures):
     page.reload()
     page.wait_for_selector('.collab-person')
     rows = page.locator('.collab-person').evaluate_all('(rs) => rs.map((r) => [r.querySelector("b").textContent, r.querySelector("code").textContent])')
-    check(page, 'published for Jarrah, Hugh' in out and item()['collab']['version'] == 1
-          and rows == [['Jarrah', links['Jarrah']], ['Hugh', links['Hugh']]]
+    check(page, 'published for Alex, Hugh' in out and item()['collab']['version'] == 1
+          and rows == [['Alex', links['Alex']], ['Hugh', links['Hugh']]]
           and page.locator('.collab-link code').inner_text() == link,
           f'Collab entry: a link per person, the open link kept, same version {rows} {out!r}', failures)
     v.goto(viewer + '.' + people[0]['token'])
     v.reload()
     v.wait_for_selector('.collab-for')
-    check(v, 'For Jarrah' in v.locator('.collab-for').inner_text() and not v.locator('.collab-name').is_visible(),
+    check(v, 'For Alex' in v.locator('.collab-for').inner_text() and not v.locator('.collab-name').is_visible(),
           'Shared page: a person\'s link greets them by name and asks for no name', failures)
     v.locator('details.section', has_text='Part 2').locator('summary').click()
     v.locator('textarea[data-section="Part 2"]').fill('Default values per BC?')
@@ -401,14 +401,14 @@ def check_collab(page, ctx, base, loop_bin, repo, tmp, label, shots, failures):
         v.screenshot(path=f'{shots}/{label}-collab-person-page.png', full_page=True)
     v.locator('.collab-send').click()
     v.wait_for_selector('.collab-send-box .status >> text=Sent back')
-    check(v, sent[-1] == {'page': c['page'], 'name': 'Jarrah', 'who': people[0]['token'],
+    check(v, sent[-1] == {'page': c['page'], 'name': 'Alex', 'who': people[0]['token'],
                           'entries': [{'section': 'Part 2', 'text': 'Default values per BC?'}]},
           f'Shared page: a person\'s Send back carries their token {sent[-1]}', failures)
     loop(loop_bin, repo, 'collab-sync', **env)
     page.reload()
     page.wait_for_selector('.collab-group')
     groups = page.locator('.collab-group').evaluate_all('(gs) => gs.map((g) => [g.dataset.person, g.innerText])')
-    check(page, [g[0] for g in groups] == ['Jarrah', 'Others (open link)'] and 'Default values per BC?' in groups[0][1]
+    check(page, [g[0] for g in groups] == ['Alex', 'Others (open link)'] and 'Default values per BC?' in groups[0][1]
           and 'Sam' in groups[1][1], f'Collab entry: what each person sent is kept apart, under their name {groups}', failures)
     if shots:
         page.screenshot(path=f'{shots}/{label}-collab-people.png', full_page=True)
@@ -432,7 +432,7 @@ def check_collab(page, ctx, base, loop_bin, repo, tmp, label, shots, failures):
 
 
 def check_sending(browser, base, loop_bin, tmp, vp, label, shots, failures):
-    """T-0304: what Finbar sends on an item moves it from Now to Sending at once, with what he sent, when and the session
+    """T-0304: what Hugh sends on an item moves it from Now to Sending at once, with what he sent, when and the session
     it waits on; it no longer counts as blocking. A response (a detail added, a new version) moves it back to Now;
     closing it takes it out of Sending for good. The ledger agrees (index `sending`, `loop sweep`)."""
     (tmp / 'sending').mkdir()
@@ -511,7 +511,7 @@ def check_sending(browser, base, loop_bin, tmp, vp, label, shots, failures):
 
 def check_about(browser, base, loop_bin, tmp, vp, label, shots, failures):
     """T-0309: a question posted --about an entry links it at the very top of the question page; the entry links back
-    to the question (with its state) at the bottom, above Your review, before and after Finbar sends his review."""
+    to the question (with its state) at the bottom, above Your review, before and after Hugh sends his review."""
     (tmp / 'about').mkdir()
     repo = make_fixture(loop_bin, tmp / 'about', None)
     (tmp / 'about' / 'c.json').write_text(json.dumps({'title': 'Oxy calibration results', 'blocks': [{'type': 'text', 'md': 'Fit.'}]}))
@@ -618,25 +618,25 @@ def check_issues(browser, base, loop_bin, tmp, vp, label, shots, failures):
     and its tap shows the counts with a link to the tab."""
     (tmp / 'issues').mkdir()
     repo = make_fixture(loop_bin, tmp / 'issues', None)
-    owl = 'issue-triage-owl-rhs-tree'
+    owl = 'issue-triage-owl'
     row = lambda repo_, n, title, triage, nr=False, easy=False, note=None, assignees=(), by=None: {
         'key': f'{repo_}#{n}', 'repo': repo_, 'gh': f'o/{repo_}', 'number': n, 'title': title,
         'url': f'https://github.com/o/{repo_}/issues/{n}', 'author': 'someone', 'created': '2026-11-20T00:00:00Z',
         'updated': '2026-11-21T00:00:00Z', 'comments': 0, 'labels': [], 'triage': triage, 'needs_review': nr, 'easy': easy,
-        'note': note, 'finbar_note': 'look at it' if by == 'Finbar' else None, 'decided_by': by,
+        'note': note, 'hugh_note': 'look at it' if by == 'Hugh' else None, 'decided_by': by,
         'assignees': list(assignees)}
     rows = [row('CA', 600, 'Remove the pulmonary circuit added when the heart has one output', 'v1.0.0', nr=True,
                 note='Changes existing models: your call'),
             row('CA', 514, 'Invalid escape sequence', 'next', easy=True, note='One-character fix'),
-            row('CUFLynx', 435, 'Update all uses of actions in workflows', 'next', easy=True),
-            row('CUFLynx', 406, 'Create an MCP server', 'v2.0.0'),
-            row('CUFLynx', 999, 'A brand new issue', None, nr=True),
-            row('CUFLynx', 482, 'Someone else is on it', None, nr=True, assignees=['jmdowrick']),
-            row('CA', 601, 'Finbar wrote, the owl has not answered', 'next', by='Finbar')]
+            row('WebApp', 435, 'Update all uses of actions in workflows', 'next', easy=True),
+            row('WebApp', 406, 'Create an MCP server', 'v2.0.0'),
+            row('WebApp', 999, 'A brand new issue', None, nr=True),
+            row('WebApp', 482, 'Someone else is on it', None, nr=True, assignees=['someone']),
+            row('CA', 601, 'Hugh wrote, the owl has not answered', 'next', by='Hugh')]
     (repo / 'state').mkdir(exist_ok=True)
     (repo / 'state' / 'issues.json').write_text(json.dumps({
         'generated': '2026-12-01T10:00:00+13:00', 'fetched': '2026-12-01T10:00:00+13:00', 'owner': owl,
-        'repos': {'CA': 'o/CA', 'CUFLynx': 'o/CUFLynx'},
+        'repos': {'CA': 'o/CA', 'WebApp': 'o/WebApp'},
         'counts': {'open': 7, 'needs_review': 2, 'untriaged': 1, 'next': 2, 'later': 2, 'easy': 2, 'assigned': 1},
         'issues': rows}))
     stp = repo / 'state' / 'status.json'
@@ -663,7 +663,7 @@ def check_issues(browser, base, loop_bin, tmp, vp, label, shots, failures):
     tab.click()
     page.wait_for_selector('section.card.issue')
     keys = page.evaluate("[...document.querySelectorAll('section.card.issue')].map((c) => c.dataset.issue)")
-    check(page, keys == ['CA#600', 'CUFLynx#999'] and page.locator('.switch button.on').inner_text().startswith('Needs review'),
+    check(page, keys == ['CA#600', 'WebApp#999'] and page.locator('.switch button.on').inner_text().startswith('Needs review'),
           f'Issues: opens on Needs review, those two only ({keys})', failures)
     card = page.locator('section.card.issue[data-issue="CA#600"]')
     check(page, 'v1.0.0' in card.inner_text() and 'your call' in card.inner_text()
@@ -698,7 +698,7 @@ def check_issues(browser, base, loop_bin, tmp, vp, label, shots, failures):
             break
         page.wait_for_timeout(100)
     check(page, kept_focus and not page.evaluate(marked),
-          'Issues: the poll waits while Finbar types, and redraws once he leaves the box', failures)
+          'Issues: the poll waits while Hugh types, and redraws once he leaves the box', failures)
     card.locator('.idecide button[data-v="next"]').click()
     card.locator('.idecide button.isend').click()
     page.wait_for_selector('.tabs a.tissues .nb >> text=1')
@@ -706,7 +706,7 @@ def check_issues(browser, base, loop_bin, tmp, vp, label, shots, failures):
     check(page, len(sent) == 1 and sent[0]['issue'] == 'CA#600' and sent[0]['triage'] == 'next' and sent[0]['reviewed']
           and sent[0]['text'] == 'do it in 0.8.1',
           f'Issues: Send saves the choice for the ledger and the red count drops to 1 ({sent})', failures)
-    # Sent: what Finbar sent waits there for the owl's answer, also after a reload; it leaves Next release.
+    # Sent: what Hugh sent waits there for the owl's answer, also after a reload; it leaves Next release.
     page.goto(base + '#/issues/sent')
     page.wait_for_selector('section.card.issue')
     sent_keys = lambda: page.evaluate("[...document.querySelectorAll('section.card.issue')].map((c) => c.dataset.issue)")
@@ -730,7 +730,7 @@ def check_issues(browser, base, loop_bin, tmp, vp, label, shots, failures):
     keys = page.evaluate("[...document.querySelectorAll('section.card.issue')].map((c) => c.dataset.issue)")
     badge = page.locator('section.card.issue .badge.iassigned').inner_text()
     untri = page.locator('.switch button', has_text='Untriaged').inner_text()
-    check(page, keys == ['CUFLynx#482'] and badge == 'assigned: jmdowrick' and untri == 'Untriaged (1)'
+    check(page, keys == ['WebApp#482'] and badge == 'assigned: someone' and untri == 'Untriaged (1)'
           and page.locator('section.card.issue.blocking').count() == 0,
           f'Issues: Assigned holds only the assigned issue, not red, and it is out of Untriaged ({keys}, {badge}, {untri})',
           failures)
@@ -801,7 +801,7 @@ def check_priorities(browser, base, loop_bin, tmp, vp, label, shots, failures):
     # The ledger applies it (loop status): the store has it, the request is gone.
     (repo / 'state' / 'priorities.json').write_text(json.dumps(
         {'cam-x': {'priority': 'high', 'set_at': '2026-12-03T00:00:00Z', 'set_by': 'LOOP'},
-         'HIGH-a': {'priority': 'low', 'set_at': sent[0]['at'], 'set_by': 'Finbar'}}))
+         'HIGH-a': {'priority': 'low', 'set_at': sent[0]['at'], 'set_by': 'Hugh'}}))
     for f in (repo / 'priority_requests').glob('*.json'):
         f.unlink()
     page.reload()
@@ -1356,15 +1356,15 @@ def run(loop_bin, graph, shots):
                 content_id = next(i['id'] for i in json.loads((repo / 'index.json').read_text())['items'] if i['id'].startswith('C-'))
                 (repo / 'state/tasks.json').write_text(json.dumps([
                     T('T-0001', 'Write the methods section', 'MED-y', 'todo'),
-                    T('T-0002', 'Fix the parser', 'IMPLEMENT-app', 'doing', source='https://github.com/o/Finbar_loop_app/pull/36'),
+                    T('T-0002', 'Fix the parser', 'IMPLEMENT-app', 'doing', source='https://github.com/o/agent-loop-app/pull/36'),
                     T('T-0003', 'Run the fit', 'HIGH-paper', 'waiting', waiting_on='Q-0001', source='Q-0001'),
                     T('T-0004', 'Draft the figure', 'HIGH-paper', 'doing'),
                     T('T-0005', 'Old work', 'HIGH-paper', 'done', updated=ago(24), content=content_id),
                     T('T-0006', 'Ancient work', 'LOW-x', 'done', updated=ago(24 * 9)),
                     T('T-0007', 'Post the bundle', 'MED-y', 'waiting', waiting_on='T-0001'),
-                    T('T-0008', 'Merge main in', 'MED-y', 'waiting', waiting_on='https://github.com/o/CUFLynx/pull/386'),
+                    T('T-0008', 'Merge main in', 'MED-y', 'waiting', waiting_on='https://github.com/o/WebApp/pull/386'),
                     T('T-0009', 'Undraft', 'MED-y', 'waiting', waiting_on='CI on #388'),
-                    T('T-0010', 'Merge CAM #89', 'HIGH-merge-coordination-3', 'waiting', waiting_on='CI on #89', pr='https://github.com/o/CAM/pull/89'),
+                    T('T-0010', 'Merge CAM #89', 'merge-coordinator', 'waiting', waiting_on='CI on #89', pr='https://github.com/o/CAM/pull/89'),
                     T('T-0011', 'Release', 'MED-y', 'waiting', waiting_on='T-0010'),
                     T('T-0012', 'Pick the mesh', 'HIGH-paper', 'waiting', waiting_on=open_q)]))
                 # Each agent's tasks sit under its live state (status.json): working now, blocked, idle.
@@ -1372,7 +1372,7 @@ def run(loop_bin, graph, shots):
                 st = json.loads(st_saved)
                 st['agents'] = [r for r in st['agents'] if r['name'] not in ('HIGH-paper', 'IMPLEMENT-app', 'MED-y')] + [
                     {**st['agents'][0], 'name': 'HIGH-paper', 'state': 'working', 'why': '', 'items': []},
-                    {**st['agents'][0], 'name': 'IMPLEMENT-app', 'state': 'blocked', 'why': 'waiting on Finbar', 'items': ['Q-0001']},
+                    {**st['agents'][0], 'name': 'IMPLEMENT-app', 'state': 'blocked', 'why': 'waiting on Hugh', 'items': ['Q-0001']},
                     {**st['agents'][0], 'name': 'MED-y', 'state': 'stalled', 'why': 'idle: parked until asked', 'items': []}]
                 (repo / 'state/status.json').write_text(json.dumps(st))
                 page.goto(base + '#/tasks')
@@ -1383,8 +1383,8 @@ def run(loop_bin, graph, shots):
                 grp = page.locator('.tgroup').evaluate_all("(gs) => gs.map((g) => [g.dataset.agent, [...g.querySelectorAll('.trow')].map((r) => r.dataset.task + ' ' + r.querySelector('.tchip').textContent)])")
                 check(page, page.locator('.meta a.on').inner_text() == 'Tasks' and grp == [
                     ['HIGH-paper', ['T-0004 doing', 'T-0003 waiting on Q-0001 (answered)', f'T-0012 waiting on {open_q}']],
-                    ['IMPLEMENT-app', ['T-0002 doing']], ['HIGH-merge-coordination-3', ['T-0010 waiting on CI on #89']],
-                    ['MED-y', ['T-0007 waiting on T-0001 (MED-y)', 'T-0008 waiting on CUFLynx #386 (not reviewed)', 'T-0009 waiting on CI on #388',
+                    ['IMPLEMENT-app', ['T-0002 doing']], ['merge-coordinator', ['T-0010 waiting on CI on #89']],
+                    ['MED-y', ['T-0007 waiting on T-0001 (MED-y)', 'T-0008 waiting on WebApp #386 (not reviewed)', 'T-0009 waiting on CI on #388',
                                'T-0011 waiting on T-0010 (merge CAM #89)', 'T-0001 queued']]],
                       f'Tasks: grouped by live state, then role order, doing first, todo as queued, with chips {grp}', failures)
                 secs = page.locator('.tsection').all_inner_texts()
@@ -1393,13 +1393,13 @@ def run(loop_bin, graph, shots):
                     'working now', 'blocked on Q-0001', 'idle: not seen recently', 'idle: parked until asked'],
                       f'Tasks: sections by live state, each agent with its state {secs} {states}', failures)
                 row = page.locator('.trow[data-task="T-0002"]').inner_text()
-                check(page, 'Fix the parser' in row and 'Finbar_loop_app #36' in row and 'updated 2 h ago' in row
+                check(page, 'Fix the parser' in row and 'agent-loop-app #36' in row and 'updated 2 h ago' in row
                       and page.locator('.trow[data-task="T-0003"] .tchip a[href="#/item/Q-0001"]').count() == 1,
                       f'Tasks: a task shows its age and links its source and the item it waits on {row!r}', failures)
                 # A task waiting on another task, a PR or free text never links to a loop item (which would 404).
                 chips = {i: page.locator(f'.trow[data-task="{i}"] .tchip a').evaluate_all("(as) => as.map((a) => a.getAttribute('href'))")
                          for i in ('T-0007', 'T-0008', 'T-0009')}
-                check(page, chips == {'T-0007': ['#/tasks'], 'T-0008': ['https://github.com/o/CUFLynx/pull/386'], 'T-0009': []},
+                check(page, chips == {'T-0007': ['#/tasks'], 'T-0008': ['https://github.com/o/WebApp/pull/386'], 'T-0009': []},
                       f'Tasks: what a task waits on links to the task, the PR or nothing {chips}', failures)
                 page.locator('.trow[data-task="T-0007"] .tchip a').click()
                 check(page, page.url.endswith('#/tasks') and 'GitHub said 404' not in page.locator('#main').inner_text()
@@ -1769,7 +1769,7 @@ def run(loop_bin, graph, shots):
                 check(page, 'Referee report' in info and '10 d overdue' in info and 'crow' in info, f'Birds: tapping the crow shows the passed deadline {info!r}', failures)
                 if shots:
                     page.screenshot(path=f'{shots}/{label}-birds.png')
-                # Real pointers on the young tree in the default view (Finbar's 1.9 m tree is ~4 px a paper on a phone): a tap (phone)
+                # Real pointers on the young tree in the default view (Hugh's 1.9 m tree is ~4 px a paper on a phone): a tap (phone)
                 # or a hover (computer) on each paper's own spot on a branch selects it, on the trunk selects the trunk, and a
                 # point a finger's width off the tree still picks the tree, not the farm or nothing.
                 page.locator('.gzoom button', has_text='Reset').click()
@@ -1952,7 +1952,7 @@ def run(loop_bin, graph, shots):
                                  'blocks': [{'type': 'text', 'md': f'Review of #{k}.'}]}
                 (repo.parent / 'bundle.json').write_text(json.dumps({'title': 'Bundle CA-3a',
                     'blocks': [{'type': 'text', 'md': 'Three PRs.'}] + [sec(k) for k in (650, 651, 652)]}))
-                bid = loop(loop_bin, repo, 'post', 'review', '--from', 'HIGH-merge-coordination-3', '--category', 'pr',
+                bid = loop(loop_bin, repo, 'post', 'review', '--from', 'merge-coordinator', '--category', 'pr',
                            '--spec', str(repo.parent / 'bundle.json'))
                 bp = repo / f'items/{bid}/item.json'
                 it = json.loads(bp.read_text())
@@ -2037,7 +2037,7 @@ def run(loop_bin, graph, shots):
                 page.wait_for_selector('.triage tr[data-class="low"]')
                 check(page, page.locator('.triage tr[data-class="low"]').inner_text().split('\t')[-1].strip() == '100% (2/2)'
                       and '0% (0/1)' in page.locator('.triage tr[data-class="high"]').inner_text(), 'Status: triage accuracy per class', failures)
-                # Drafts (Finbar 2026-11-24): unsent text survives a redraw by the item's poll, coming back to the tab after
+                # Drafts (Hugh 2026-11-24): unsent text survives a redraw by the item's poll, coming back to the tab after
                 # 20 s (a full redraw), and leaving the view and coming back; a successful send clears it.
                 def back_to_tab():
                     page.evaluate("() => { const real = Date.now; Date.now = () => real() + 60_000; document.dispatchEvent(new Event('visibilitychange')); Date.now = real; }")
@@ -2111,7 +2111,7 @@ def run(loop_bin, graph, shots):
                 st = json.loads((repo / 'state/status.json').read_text())
                 mk = lambda name, state, **kw: {'name': name, 'job': name[:8], 'state': state, 'running': state != 'stalled',
                                                 'why': '', 'working_on': f'{name} at work', 'recent': [], 'items': [], **kw}
-                st['agents'] = [mk('LOOP', 'working', loop=True), mk('HIGH-session-a', 'blocked', items=['Q-0001'], why='waiting on Finbar',
+                st['agents'] = [mk('LOOP', 'working', loop=True), mk('HIGH-session-a', 'blocked', items=['Q-0001'], why='waiting on Hugh',
                                 recent=[{'id': 'Q-0001', 'title': 'Which step size for the run?', 'tab': 'question', 'status': 'question', 'blocking_now': True}]),
                                 mk('HIGH-paper', 'working'), mk('MED-y', 'stalled', idle_with_work=['T-0001'], maintenance_alerted='2026-11-27T03:05:00Z'), mk('LOW-x', 'working'), mk('IMPLEMENT-app', 'working')]
                 for a, tok in zip(st['agents'], [9e6, 4e6, 2.5e7, 3e5, 1e6, 1.2e7]):
@@ -2203,7 +2203,7 @@ def run(loop_bin, graph, shots):
                 # tapped, who it works with and why; when it moves, it walks there along the gallery.
                 def beetle_at(at):
                     stf = json.loads((repo / 'state/status.json').read_text())
-                    stf['usage']['maintainer'] = {'name': 'Maintenance-Dung-Beetle', 'at': at, 'why': 'restarting it',
+                    stf['usage']['maintainer'] = {'name': 'maintenance', 'at': at, 'why': 'restarting it',
                                                   'since': dt.datetime.now(dt.timezone.utc).isoformat(), 'source': 'said'}
                     (repo / 'state/status.json').write_text(json.dumps(stf))
                 beetle_at('MED-y')
@@ -2431,7 +2431,7 @@ def run(loop_bin, graph, shots):
                     page.locator('.hinfo').scroll_into_view_if_needed()
                     page.screenshot(path=f'{shots}/{label}-scene-path.png')
                     page.evaluate('scrollTo(0, 0)')
-                # Tapping an anthome opens "Message <agent>" (Finbar 2026-11-24): the Status box, its send and its draft (shared
+                # Tapping an anthome opens "Message <agent>" (Hugh 2026-11-24): the Status box, its send and its draft (shared
                 # with Status by the agent's name). Zoom, pan and redraws keep it open with the text; send reaches that agent.
                 ha = names.index('HIGH-session-a')
                 ha_job = next(a['job'] for a in json.loads((repo / 'state/status.json').read_text())['agents'] if a['name'] == 'HIGH-session-a')

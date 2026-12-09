@@ -196,7 +196,7 @@ test('names are escaped and shortened; the mini farm has no text or tap targets'
 });
 
 test('the maintainer is a dung beetle in the gallery under the hill it works with, not an anthill, with no tunnels', () => {
-  const B = 'Maintenance-Dung-Beetle';
+  const B = 'maintenance';
   const agents = [...AGENTS, ag(B, 'working', 3e6)];
   const msgs = { ...MSGS, pairs: [...MSGS.pairs, { a: B, b: 'MED-c', count: 4, last: '2026-11-23T05:00:00Z' }] };
   const at = (where) => H.layout(agents, { messages: msgs, maintainer: { name: B, at: where, why: 'stuck dialog', since: '2026-11-23T05:00:00Z', source: 'said' } });
@@ -248,7 +248,7 @@ test('GOD is a badger on the surface at the farm\'s left edge, not an anthill, w
 });
 
 test('the triage owl sits on the surface at the farm\'s right edge, not an anthill, with no tunnels; the farm widens by its strip', () => {
-  const O = 'issue-triage-owl-rhs-tree';
+  const O = 'issue-triage-owl';
   const agents = [...AGENTS, ag(O, 'working', 2e6), ag('GOD', 'stalled', 7e6)];
   const msgs = { ...MSGS, pairs: [...MSGS.pairs, { a: O, b: 'LOOP', count: 3, last: '2026-12-01T05:00:00Z' }] };
   const L = H.layout(agents, { messages: msgs }), A = H.layout([...AGENTS, ag('GOD', 'stalled', 7e6)], { messages: MSGS });

@@ -118,7 +118,7 @@ test('a young tree (Q-0036) stands small beside the fruit pile: a marker with it
   assert.ok(big.tree.x1 - big.tree.x0 >= big.L.width);
 });
 
-test('anthomes are about 1 m on the tree\'s height scale (Finbar, C-0007), and LOOP\'s pile has no crown', () => {
+test('anthomes are about 1 m on the tree\'s height scale (Hugh, C-0007), and LOOP\'s pile has no crown', () => {
   const sc = S.scene(young(), AGENTS);
   const m = (blocks) => blocks / S.SCALE;
   // A home grows with its agent's tokens: a typical one is under 1 m, the heaviest user's up to 1.5 m.
@@ -283,7 +283,7 @@ test("LOOP's food pile is the tasks queued for the agents: gone with none, highe
   assert.equal(fruit(null), 0, 'no figure: no pile');
 });
 
-test('a bird flies down onto its crown node as its deadline nears, never near the ground (Finbar 2026-11-27)', () => {
+test('a bird flies down onto its crown node as its deadline nears, never near the ground (Hugh 2026-11-27)', () => {
   const due = (id, deadline) => ({ id, kind: 'task', created: '2026-12-01T09:00:00', deadline, title: id });
   for (const history of [EX.history(30).entries, EX.history(2 * 365).entries]) {        // a small tree and a grown one
     const st = G.derive([...history, due('soon', '2026-12-20')], {}, {}, NOW);
