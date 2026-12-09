@@ -43,7 +43,7 @@
     const sha = tree.sha.get(p);
     const c = jsonCache.get(p);
     if (!fresh && sha && c && c.sha === sha) return JSON.parse(c.text);
-    const text = await (await gh(repoPath(p), { raw: true })).text();
+    const text = await (await gh(repoPath(p), { raw: true }).catch((e) => { e.file = p; throw e; })).text();
     if (sha) jsonCache.set(p, { sha, text });
     return JSON.parse(text);
   }
@@ -71,6 +71,9 @@
   }
 
   let tree = { paths: new Set(), sha: new Map(), at: 0, root: null };
+  // What writes the files a view cannot do without, for the message shown while the ledger has none yet.
+  const WRITTEN_BY = { 'index.json': 'The first "loop post" writes it.',
+    'state/status.json': '"loop status" writes it, and loop-cron runs that every 2 minutes.' };
   async function loadTree() {
     const t = await (await gh(`/repos/${cfg.repo}/git/trees/${cfg.branch}?recursive=1`)).json();
     const blobs = t.tree.filter((x) => x.type === 'blob');
@@ -2838,7 +2841,13 @@
       drawHeld().catch(() => {});
       if (treeWasCached && !quiet) revalidate(hash);
     } catch (e) {
-      if (e.status === 401 || e.status === 403 || e.status === 404) showSettings(`GitHub said ${e.message}. Check the token and repository.`);
+      // A file the ledger has not written yet (a new data store, loop-cron not running) is not a sign-in fault: the
+      // tree loaded with this token and does not list it.
+      const missing = e.status === 404 && e.file && tree.root && !tree.paths.has(e.file) ? e.file : null;
+      if (missing) {
+        main().replaceChildren(el('p', { class: 'warn' }, `The data store has no ${missing} yet. ${WRITTEN_BY[missing] || 'The loop CLI writes it.'} `
+          + 'The token and repository are fine.'), el('button', { class: 'ghost', onclick: () => { tree.stale = true; route(); } }, 'Try again'));
+      } else if (e.status === 401 || e.status === 403 || e.status === 404) showSettings(`GitHub said ${e.message}. Check the token and repository.`);
       else main().replaceChildren(el('p', { class: 'warn' }, `Could not load: ${e.message}`), el('button', { class: 'ghost', onclick: route }, 'Try again'));
     }
   }

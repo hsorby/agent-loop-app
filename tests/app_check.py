@@ -813,6 +813,44 @@ def check_priorities(browser, base, loop_bin, tmp, vp, label, shots, failures):
     check(page, not errors, f'Priorities: no page errors {errors}', failures)
     ctx.close()
 
+def check_new_ledger(browser, base, loop_bin, tmp, vp, label, shots, failures):
+    """A file the ledger does not have yet is not a sign-in fault: a data store with no index.json (no `loop post`
+    yet) and one with no state/status.json (no `loop status` yet) say which file is missing and what writes it,
+    and stay signed in. A wrong token still goes to Sign in."""
+    repo = tmp / 'new' / 'repo'
+    repo.mkdir(parents=True)
+    (repo / 'README.md').write_text('# the data store\n')
+    ctx = browser.new_context(viewport=vp, has_touch=label == 'phone')
+    ctx.add_init_script("try { localStorage.setItem('loop.token','test-token');localStorage.setItem('loop.repo','me/loop'); } catch (e) {}")
+    ctx.route('https://api.github.com/**', fake_github(repo))
+    page = ctx.new_page()
+    page.goto(base + '#/list')
+    page.wait_for_selector('#main .warn')
+    text = page.locator('#main').inner_text()
+    check(page, 'no index.json yet' in text and 'loop post' in text and page.locator('.settings').count() == 0,
+          f'empty data store: says index.json is missing and what writes it, no Sign in ({text!r})', failures)
+    if shots:
+        page.screenshot(path=f'{shots}/{label}-new-ledger.png')
+    loop(loop_bin, repo, 'post', 'question', 'Does the loop work?', '--from', 'me')
+    page.locator('#main button', has_text='Try again').click()
+    page.wait_for_selector('.card')
+    check(page, page.locator('.card .id').first.inner_text() == 'Q-0001', 'after the first post: the board shows it', failures)
+    page.goto(base + '#/status')
+    page.wait_for_selector('#main .warn')
+    text = page.locator('#main').inner_text()
+    check(page, 'no state/status.json yet' in text and 'loop status' in text and page.locator('.settings').count() == 0,
+          f'no status yet: says state/status.json is missing and what writes it, no Sign in ({text!r})', failures)
+    ctx.close()
+    ctx = browser.new_context(viewport=vp)
+    ctx.add_init_script("try { localStorage.setItem('loop.token','wrong-token');localStorage.setItem('loop.repo','me/loop'); } catch (e) {}")
+    ctx.route('https://api.github.com/**', fake_github(repo))
+    page = ctx.new_page()
+    page.goto(base + '#/list')
+    page.wait_for_selector('.settings')
+    check(page, 'Check the token and repository' in page.locator('.settings').inner_text(), 'wrong token: Sign in, as before', failures)
+    ctx.close()
+
+
 def run(loop_bin, graph, shots):
     failures = []
     with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as t:
@@ -1364,7 +1402,7 @@ def run(loop_bin, graph, shots):
                     T('T-0007', 'Post the bundle', 'MED-y', 'waiting', waiting_on='T-0001'),
                     T('T-0008', 'Merge main in', 'MED-y', 'waiting', waiting_on='https://github.com/o/WebApp/pull/386'),
                     T('T-0009', 'Undraft', 'MED-y', 'waiting', waiting_on='CI on #388'),
-                    T('T-0010', 'Merge CAM #89', 'merge-coordinator', 'waiting', waiting_on='CI on #89', pr='https://github.com/o/CAM/pull/89'),
+                    T('T-0010', 'Merge CAM #89', 'HIGH-merge-coordinator', 'waiting', waiting_on='CI on #89', pr='https://github.com/o/CAM/pull/89'),
                     T('T-0011', 'Release', 'MED-y', 'waiting', waiting_on='T-0010'),
                     T('T-0012', 'Pick the mesh', 'HIGH-paper', 'waiting', waiting_on=open_q)]))
                 # Each agent's tasks sit under its live state (status.json): working now, blocked, idle.
@@ -1383,7 +1421,7 @@ def run(loop_bin, graph, shots):
                 grp = page.locator('.tgroup').evaluate_all("(gs) => gs.map((g) => [g.dataset.agent, [...g.querySelectorAll('.trow')].map((r) => r.dataset.task + ' ' + r.querySelector('.tchip').textContent)])")
                 check(page, page.locator('.meta a.on').inner_text() == 'Tasks' and grp == [
                     ['HIGH-paper', ['T-0004 doing', 'T-0003 waiting on Q-0001 (answered)', f'T-0012 waiting on {open_q}']],
-                    ['IMPLEMENT-app', ['T-0002 doing']], ['merge-coordinator', ['T-0010 waiting on CI on #89']],
+                    ['IMPLEMENT-app', ['T-0002 doing']], ['HIGH-merge-coordinator', ['T-0010 waiting on CI on #89']],
                     ['MED-y', ['T-0007 waiting on T-0001 (MED-y)', 'T-0008 waiting on WebApp #386 (not reviewed)', 'T-0009 waiting on CI on #388',
                                'T-0011 waiting on T-0010 (merge CAM #89)', 'T-0001 queued']]],
                       f'Tasks: grouped by live state, then role order, doing first, todo as queued, with chips {grp}', failures)
@@ -2562,6 +2600,7 @@ def run(loop_bin, graph, shots):
                 check_section_comments(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_issues(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_priorities(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
+                check_new_ledger(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
 
             ctx = browser.new_context()
             page = ctx.new_page()
