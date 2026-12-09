@@ -214,7 +214,8 @@
     const place = `translate(${f(fx)} ${f(L.surface)}) scale(${SCALE})`;
     const counts = ['blocked', 'working', 'quiet'].map((m) => `${L.clusters.filter((h) => h.mood === m).length} ${m}`).join(', ');
     const ses = opts.session && opts.session.pct != null ? opts.session : null;
-    const skyTop = box.y0 - (box.y1 - box.y0), sky = sk.night ? NIGHT.sky : ses ? daySky(ses.pct) : SKY;
+    // The sky reaches above any view of the scene: a phone held upright shows up to three times as much height as width.
+    const skyTop = box.y1 - 4 * Math.max(bw, box.y1 - box.y0), sky = sk.night ? NIGHT.sky : ses ? daySky(ses.pct) : SKY;
     const sun = sunUp ? sunSvg(opts.usage, arc) : null;
     const cloud = sun && ses ? cloudSvg(ses, { ...sunAt(opts.usage.pct, arc), arc, mid: L.width / 2 }, opts.usage.stale ? ' opacity="0.45"' : '') : null;
     const lamp = sk.lamp ? lampSvg(L, skyTop) : null;
