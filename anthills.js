@@ -82,7 +82,7 @@
   const C = {
     sky: '#f3f2ea', snore: '#e9ecff', alert: '#e8590c', grass: '#6f8a55', grassLight: '#87a068', topsoil: '#7d5e42', soil: '#6e5139',
     bough: '#6e4b2e', boughDark: '#523621', boughLight: '#86603d', leaf: '#5d7748', leafLight: '#cbd9b4',
-    comb: '#ecd49a', combLine: '#cfae6c', wall: '#f7df94', hollow: '#6f4a22', dark: '#3d3a36', walk: '#9a6a2c', royalWalk: '#e59a12',
+    comb: '#ecd49a', combLine: '#cfae6c', wall: '#f7df94', hollow: '#6f4a22', dark: '#3d3a36', walk: '#a87a3a', royalWalk: '#f0ae1c',
     honey: '#f6b21b', glint: '#fff3c0', egg: '#fbf7ea', brood: '#f1e6c8', pollen: '#c7832a', nectar: '#f1dd96', wax: '#e6cf95', propolis: '#8a4f2b',
     cap: '#fbf2d2', capLine: '#a98b4c', royal: '#f3d36b', royalHollow: '#93601f',
     bee: '#231a12', beeGold: '#f4b730', beeFuzz: '#6b4a25', wing: '#f1f7ff', wingLine: '#7f93a8', crown: '#f7c948', crownLine: '#8a5a12',
@@ -125,7 +125,7 @@
   const FOOD = 20;          // the queen's column in the middle of the comb
   const COURT = [12, 8];    // the queen's chamber
   const PATCH = 45;         // the flower patch's width on the meadow: FOOD_FULL flowers, 3 blocks each
-  const MARGIN = 6;         // comb beyond the outermost columns
+  const MARGIN = 8;         // from the outermost columns to the drawing's sides: comb, then the bough's tip
   const HOME_TOP = 5;       // comb between the bough and the upper clusters
   const TIER = 18;          // from the upper clusters to the lower ones (a cluster and its name)
   const GALLERY = 6;        // the band below the clusters the walked trails run through
@@ -304,7 +304,7 @@
         trail: flight({ x, y: home.cy }, to, foot + 3, hl.name), speed: FLY });
     });
     const L = { width, height, roof: bough - BOUGH, bough, foot, surface, gallery, food, flowers, hills: list, pad, opad,
-      comb: { x0: pad + 2, y0: bough, x1: pad + base - 2, y1: foot },
+      comb: { x0: pad + 4, y0: bough, x1: pad + base - 4, y1: foot },
       gap: gap ? { x0: pad + base, x1: pad + base + gap, cx: pad + base + gap / 2 } : null };
     L.paths = pathsOf(L, opts.messages);
     if (mt) {
@@ -469,7 +469,7 @@
     return `translate(${f(p.x)} ${f(p.y)}) rotate(${f(deg + 0)}) scale(${left ? -SCALE : SCALE} ${SCALE})`;
   }
 
-  // A session's cluster: its cells (dark and empty when quiet), what is in them, its honey, the cells lit in its
+  // A session's cluster: its cells (dark and empty when quiet), what is in them, its drops of honey, the cells lit in its
   // role's colour and, when blocked, its bee sealed in under wax caps.
   function paintHome(hl) {
     const t = toneOf(hl), quiet = hl.mood === 'quiet', r = rng('paint', hl.name);
@@ -486,8 +486,8 @@
         }
       }
     }
-    s += `<path d="${hexes(hl.store, R * 0.8)}" fill="${t(C.honey)}"/>`
-      + hl.store.map((c) => `<circle cx="${f(c.x - 0.3)}" cy="${f(c.y - 0.35)}" r="0.22" fill="${t(C.glint)}"/>`).join('');
+    s += hl.store.map((c) => `<circle cx="${f(c.x)}" cy="${f(c.y)}" r="0.74" fill="${t(C.honey)}"/>`           // a drop of honey in each
+      + `<circle cx="${f(c.x - 0.26)}" cy="${f(c.y - 0.28)}" r="0.2" fill="${t(C.glint)}"/>`).join('');
     s += `<path d="${hexes(hl.lights, R * 0.8)}" fill="${quiet ? C.off : LIGHTS[hl.role]}"/>`;
     if (hl.rock) s += sealed(hl, BEE.walk, hl.cells.filter((c) => !hl.lights.includes(c)));
     return `<g class="cluster ${hl.mood}">${s}</g>`;
@@ -496,7 +496,7 @@
   function sealed(hl, sprite, cells) {
     const k = SEALED[hl.size];
     return `<path class="caps" d="${hexes(cells, R * 0.94)}" fill="${C.cap}" stroke="${C.capLine}" stroke-width="0.2" stroke-linejoin="round"/>`
-      + `<g class="sealed" opacity="0.5" transform="translate(${f(hl.home.cx + 0.4 * k)} ${f(hl.home.cy)}) scale(${k})">${sprite}</g>`;
+      + `<g class="sealed" opacity="0.6" transform="translate(${f(hl.home.cx + 0.4 * k)} ${f(hl.home.cy)}) scale(${k})">${sprite}</g>`;
   }
   // LOOP's chamber in the middle of the comb: royal cells, the queen in them; capped when blocked, dark and empty when quiet.
   function paintQueen(hl) {
@@ -567,7 +567,7 @@
     }
     let comb = '', trails = '', clusters = '', flowers = '';
     if (L.hills.length) {
-      const bx0 = Math.floor(L.comb.x0) - 6, bx1 = Math.ceil(opts.boughTo == null ? L.width : opts.boughTo);
+      const bx0 = Math.floor(L.comb.x0) - 4, bx1 = Math.ceil(opts.boughTo == null ? L.width : opts.boughTo);
       for (let i = bx0; i < bx1; i++) {                            // the bough, tapering to its tip, with a few leaves
         const thin = Math.max(0, 3 - (i - bx0));
         for (let j = L.roof + Math.ceil(thin / 2); j < L.bough - Math.floor(thin / 2); j++) {
@@ -586,7 +586,7 @@
     L.paths.forEach((pa, n) => {
       const pts = pa.trail.map((q) => `${f(q.x)},${f(q.y)}`).join(' ');
       trails += `<polyline class="trail" points="${pts}" fill="none" stroke="${pa.toFood ? C.royalWalk : C.walk}" stroke-width="${f(pa.w)}"`
-        + ' stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.85"/>';
+        + ' stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.6"/>';
       for (let k = 0; k < pa.ants; k++) ants += `<g class="ant" data-p="${n}" data-a="${k}"${still(pa)} transform="${antPose(antAt(pa, k, opts.t || 0))}">${BEE.walk}</g>`;
       if (!opts.mini) hits += `<polyline data-k="path" data-i="${n}" points="${pts}" fill="none" stroke="#000" stroke-opacity="0" stroke-width="${f(Math.max(2.5, pa.w + 1))}"/>`;
     });
