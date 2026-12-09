@@ -156,6 +156,18 @@ def check(page, cond, what, failures):
     if not ok:
         failures.append(what)
 
+
+def wait_js(page, expr, timeout=30.0):
+    """Wait until the JavaScript expression `expr` is true on the page.
+
+    Use this, never page.wait_for_function: that polls with eval, which the app's Content-Security-Policy refuses, so
+    it fails whenever the condition is not already true when it is called."""
+    end = time.monotonic() + timeout
+    while not page.evaluate(expr):
+        if time.monotonic() > end:
+            raise TimeoutError(f'still false after {timeout:g} s: {expr}')
+        page.wait_for_timeout(50)
+
 # An interactive block's file: reports what it could do. The network call is spelt so loop check-spec's static scan
 # misses it: the frame's own policy must block it at run time.
 INTERACTIVE_HTML = """<!doctype html><html><body><p id="out">waiting</p><div style="height: 1000px"></div><script>
@@ -878,6 +890,10 @@ def run(loop_bin, graph, shots):
 
                 page.goto(base + '#/list')
                 page.wait_for_selector('.card')
+                # The check's own waits work on the app's page, also for a condition that becomes true only later.
+                page.evaluate('setTimeout(() => { window.__late = true; }, 300)')
+                wait_js(page, 'window.__late === true')
+                check(page, page.evaluate('window.__late === true'), 'the check can wait for a condition that is not yet true, under the app\'s CSP', failures)
                 tabs = page.locator('.tabs a').all_inner_texts()
                 perm_label = 'Perm' if label == 'phone' else 'Permission'
                 check(page, [t.rstrip('0123456789') for t in tabs[:1]] == [perm_label] and [t[:4] for t in tabs[1:]] == ['Ques', 'Revi']
@@ -1080,7 +1096,7 @@ def run(loop_bin, graph, shots):
 
                 page.goto(base + '#/item/Q-0001')
                 page.wait_for_selector('.figure img[src^="blob:"]')
-                page.wait_for_function("document.querySelector('.figure img').naturalWidth > 0")
+                wait_js(page, "document.querySelector('.figure img').naturalWidth > 0")
                 check(page, page.locator('.katex').count() >= 2, 'maths rendered', failures)
                 check(page, page.locator('table td').count() == 4, 'table rendered', failures)
                 check(page, page.locator('.ln.hl').count() == 1, 'file excerpt with highlighted line', failures)
@@ -1125,7 +1141,7 @@ def run(loop_bin, graph, shots):
                 page.wait_for_selector('.pbox')
                 if graph:
                     n = len(json.loads(Path(graph).read_text())['nodes'])
-                    page.wait_for_function(f"document.querySelectorAll('.prov:not(.diagram) .pbox').length === {n}")
+                    wait_js(page, f"document.querySelectorAll('.prov:not(.diagram) .pbox').length === {n}")
                     check(page, True, f'provenance graph: {n} boxes', failures)
                 else:
                     check(page, page.locator('.prov:not(.diagram) .pbox').count() == 3, 'provenance steps', failures)
@@ -1246,7 +1262,7 @@ def run(loop_bin, graph, shots):
                       f'interactive: its script runs, cannot reach the app, storage or network {got!r}', failures)
                 theme = inner.locator('html').get_attribute('data-theme')
                 check(page, theme in ('light', 'dark'), f'interactive: theme set on the frame {theme!r}', failures)
-                page.wait_for_function("document.querySelector('iframe.iframe-fig').getBoundingClientRect().height > 900")
+                wait_js(page, "document.querySelector('iframe.iframe-fig').getBoundingClientRect().height > 900")
                 check(page, 'Drag it' in page.locator('.figure.interactive').inner_text()
                       and 'A live one' in page.locator('.figure.interactive figcaption').inner_text(), 'interactive: title and caption', failures)
                 check(page, narrow(), 'interactive: no sideways scroll', failures)
@@ -1296,7 +1312,7 @@ def run(loop_bin, graph, shots):
                       and got[1]['choice'] == 'explicit', f'batch: one answer file with both answers {got}', failures)
                 nxt = page.locator('.after a').get_attribute('href')
                 page.locator('.after a').click()
-                page.wait_for_function(f"location.hash === '{nxt}'")
+                wait_js(page, f"location.hash === '{nxt}'")
                 page.wait_for_selector('.item-head h2')
                 check(page, nxt.startswith('#/item/') and nxt != '#/item/Q-0003', f'Next after sending goes to {nxt}', failures)
                 check(page, narrow(), 'batch: no sideways scroll', failures)
@@ -1540,7 +1556,7 @@ def run(loop_bin, graph, shots):
                 page.wait_for_selector('.switch button >> text=Ben')
                 page.locator('.switch button', has_text='Ben').click()
                 page.wait_for_selector('.switch button.on >> text=Ben')
-                page.wait_for_function("document.querySelectorAll('.mgroup').length === 1")
+                wait_js(page, "document.querySelectorAll('.mgroup').length === 1")
                 page.locator('.mgroup details.addlink summary').click()
                 page.locator('.mgroup details.addlink input[type=url]').fill('https://www.overleaf.com/project/thesis')
                 page.locator('.mgroup details.addlink button.primary').click()
