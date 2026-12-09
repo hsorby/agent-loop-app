@@ -827,6 +827,123 @@ def check_priorities(browser, base, loop_bin, tmp, vp, label, shots, failures):
     check(page, not errors, f'Priorities: no page errors {errors}', failures)
     ctx.close()
 
+def check_receipts(browser, base, loop_bin, tmp, vp, label, shots, failures):
+    """A message box lists the last three messages sent to its agent, newest first, each with its delivery state from
+    state/message_receipts.json (waiting, delivered, not delivered and why); its summary carries the newest one's
+    state. A send adds its message at once. On the Hive tab the open box follows the ledger without a redraw."""
+    (tmp / 'rcpt').mkdir()
+    repo = make_fixture(loop_bin, tmp / 'rcpt', None)
+    stp = repo / 'state' / 'status.json'
+    st = json.loads(stp.read_text())
+    row = lambda name, **x: {'name': name, 'job': name.lower()[:8], 'state': 'working', 'running': True, 'items': [],
+                             'updated': '2026-12-03T09:00:00+13:00', **x}
+    st['agents'] = [row('HIGH-a'), row('LOW-b'), row('LOOP', loop=True)]
+    stp.write_text(json.dumps(st))
+    now = dt.datetime.now(dt.timezone.utc)
+    iso = lambda mins_ago: (now - dt.timedelta(minutes=mins_ago)).isoformat()
+
+    def message(mins_ago, text, tag):
+        at = now - dt.timedelta(minutes=mins_ago)
+        rel = f'messages/high-a/{at.strftime("%Y%m%dT%H%M%SZ")}-{tag}.json'
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(json.dumps({'id': 'high-a', 'kind': 'message', 'to': 'HIGH-a', 'text': text, 'images': [], 'at': at.isoformat()}))
+        return rel
+
+    def receipts(r):
+        (repo / 'state/message_receipts.json').write_text(json.dumps({'generated': iso(0), 'receipts': r}))
+
+    m1 = message(300, 'the first one', 'aa1')
+    m2 = message(120, 'the second one', 'aa2')
+    m3 = message(60, 'the third one', 'aa3')
+    m4 = message(1.6, 'the fourth one\nits second line', 'aa4')         # 1.6 and 57.6: read as 2 and 58 min for the next 50 s
+    (repo / m4.replace('.json', '-0.png')).write_bytes(b'png')          # an image sent with it is not a message
+    known = {m1: {'state': 'delivered', 'at': iso(299)}, m2: {'state': 'failed', 'why': 'a permission prompt is open'},
+             m3: {'state': 'delivered', 'at': iso(57.6)}}
+    receipts(known)
+    ctx = browser.new_context(viewport=vp, has_touch=label == 'phone')
+    ctx.add_init_script("try { localStorage.setItem('loop.token','test-token');localStorage.setItem('loop.repo','me/loop'); } catch (e) {}")
+    ctx.route('https://api.github.com/**', fake_github(repo))
+    page = ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    BOX = 'details.amsg[data-agent="HIGH-a"]'
+    rows = lambda: page.locator(f'{BOX} .msentrow').evaluate_all(
+        "(xs) => xs.map((x) => [x.dataset.state, x.querySelector('.mtext').textContent, x.querySelector('.mstate').textContent])")
+    page.goto(base + '#/status')
+    page.wait_for_selector(BOX)
+    closed = [page.locator(f'{BOX} summary').inner_text(), page.locator('details.amsg[data-agent="LOW-b"] summary').inner_text(),
+              page.locator('details.amsg[data-agent="LOW-b"] .msentrow').count()]
+    check(page, closed == ['Message HIGH-a · waiting to be delivered', 'Message LOW-b', 0],
+          f'Receipts: a closed box says what became of its newest message; a session never messaged has nothing ({closed})', failures)
+    page.locator(f'{BOX} summary').click()
+    for text in ('the fourth one', 'the third one', 'the second one'):
+        page.locator(f'{BOX} .mtext', has_text=text).wait_for()
+    got = rows()
+    check(page, got == [['waiting', 'the fourth one', 'Waiting to be delivered · sent 2 min ago'],
+                        ['delivered', 'the third one', 'Delivered 58 min ago'],
+                        ['failed', 'the second one', 'Not delivered: a permission prompt is open']],
+          f'Receipts: the last three messages under the box, newest first, each with its first line and its state ({got})', failures)
+    if shots:
+        page.locator(BOX).scroll_into_view_if_needed()
+        page.locator('.agent', has=page.locator(BOX)).screenshot(path=f'{shots}/{label}-receipts.png')
+    page.locator(f'{BOX} textarea').fill('Do it now')
+    page.locator(f'{BOX} button.primary').click()
+    page.wait_for_selector(f'{BOX} .status >> text=Sent')
+    page.locator(f'{BOX} .mtext', has_text='Do it now').wait_for()
+    got = rows()
+    check(page, [x[:2] for x in got] == [['waiting', 'Do it now'], ['waiting', 'the fourth one'], ['delivered', 'the third one']]
+          and got[0][2] == 'Waiting to be delivered · sent 1 min ago',
+          f'Receipts: a sent message is listed at once, waiting ({got})', failures)
+    new = next(f'messages/high-a/{f.name}' for f in (repo / 'messages/high-a').glob('*.json')
+               if json.loads(f.read_text())['text'] == 'Do it now')
+    receipts({**known, new: {'state': 'delivered', 'at': dt.datetime.now(dt.timezone.utc).isoformat()}})
+    page.reload()
+    page.wait_for_selector(f'{BOX} .mlast.delivered')
+    summary = page.locator(f'{BOX} summary').inner_text()
+    page.locator(f'{BOX} summary').click()
+    page.locator(f'{BOX} .mtext', has_text='Do it now').wait_for()
+    got = rows()
+    check(page, summary == 'Message HIGH-a · delivered 1 min ago' and got[0] == ['delivered', 'Do it now', 'Delivered 1 min ago']
+          and got[1][0] == 'waiting', f'Receipts: once the loop has delivered it, the box and its summary say so ({summary!r}, {got})', failures)
+    check(page, page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), 'Receipts: no sideways scroll', failures)
+    # While usage is held, a waiting message that was not ticked Urgent says it is held.
+    (repo / 'state/usage.json').write_text(json.dumps({'pct': 95, 'resets': 'Nov 26, 7am (Pacific/Auckland)', 'at': int(time.time()), 'held': True}))
+    page.reload()
+    page.wait_for_selector('#held:not([hidden])')
+    page.locator(f'{BOX}:not([open]) summary').click()
+    page.locator(f'{BOX} .mstate.waiting', has_text='held until the usage reset').wait_for()
+    got = rows()
+    check(page, got[1][0] == 'waiting' and got[1][2].endswith(' · held until the usage reset') and 'held' not in got[0][2],
+          f'Receipts: held usage is named on a waiting message ({got})', failures)
+    (repo / 'state/usage.json').unlink()
+    # The Hive tab: the poll does not redraw a tapped cluster's open box, so the box reads the new receipts in place.
+    hive = ctx.new_page()
+    hive.clock.install()
+    hive.on('pageerror', lambda e: errors.append(str(e)))
+    hive.goto(base + '#/hive')
+    F = '.gview .hive'
+    hive.wait_for_selector(f'{F} .hits g[data-k="cluster"]')
+    names = hive.evaluate(f"[...document.querySelectorAll('{F} text')].map((t) => t.textContent)")
+    hive.locator(f'{F} .hits g[data-k="cluster"][data-i="{names.index("HIGH-a")}"] rect').last.dispatch_event('click')
+    HBOX = f'.hinfo {BOX}'
+    hive.locator(f'{HBOX} .mtext', has_text='the fourth one').wait_for()
+    before = hive.locator(f'{HBOX} .msentrow').evaluate_all('(xs) => xs.map((x) => x.dataset.state)')
+    hive.evaluate("(sel) => { document.querySelector(sel).dataset.mark = 'same'; }", HBOX)
+    receipts({**known, new: {'state': 'delivered', 'at': iso(0)}, m4: {'state': 'failed', 'why': 'no such session; left for LOOP'}})
+    hive.clock.run_for(61_000)
+    hive.locator(f'{HBOX}[data-mark="same"] .msentrow[data-state="failed"]').wait_for()
+    after = hive.locator(f'{HBOX}[data-mark="same"] .msentrow').evaluate_all(
+        "(xs) => xs.map((x) => [x.dataset.state, x.querySelector('.mstate').textContent])")
+    check(hive, before == ['delivered', 'waiting', 'delivered'] and [x[0] for x in after] == ['delivered', 'failed', 'delivered']
+          and after[1][1] == 'Not delivered: no such session; left for LOOP',
+          f'Receipts: on the Hive tab the open box follows the receipts without a redraw ({before} -> {after})', failures)
+    if shots:
+        hive.locator('.hinfo').scroll_into_view_if_needed()
+        hive.screenshot(path=f'{shots}/{label}-receipts-hive.png')
+    check(page, not errors, f'Receipts: no page errors {errors}', failures)
+    ctx.close()
+
+
 def check_new_ledger(browser, base, loop_bin, tmp, vp, label, shots, failures):
     """A file the ledger does not have yet is not a sign-in fault: a data store with no index.json (no `loop post`
     yet) and one with no state/status.json (no `loop status` yet) say which file is missing and what writes it,
@@ -2651,6 +2768,7 @@ def run(loop_bin, graph, shots):
                 check_section_comments(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_issues(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_priorities(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
+                check_receipts(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_new_ledger(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
 
             ctx = browser.new_context()

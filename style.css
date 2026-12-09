@@ -259,6 +259,14 @@ a.alink { text-decoration: none; padding: 4px 8px; border-radius: 6px; backgroun
 .arecent summary, .amsg summary { cursor: pointer; color: var(--accent); }
 .alink.blocking { border-left: 3px solid var(--high); }
 .amsg { margin-top: 6px; padding: 4px 10px; }
+.amsg .mlast { color: var(--muted); font-size: 13px; font-weight: 400; }
+.amsg .mlast.failed { color: var(--bad); } .amsg .mlast.waiting { color: var(--wait); }
+.msent { margin-top: 8px; font-size: 13px; }
+.msentrow { padding: 4px 0; border-top: 1px solid var(--line); }
+.msentrow .mtext { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.msentrow .mtext:empty { display: none; }
+.mstate { color: var(--muted); overflow-wrap: anywhere; }
+.mstate.delivered { color: var(--ok); } .mstate.failed { color: var(--bad); } .mstate.waiting { color: var(--wait); }
 
 /* ---- readable content: sections, steps, symbols, call-outs, badges ---- */
 :root { --claim: #2f5fd0; --check: #1f7a4d; --paper: #6a4bc4; --ask: #b7791f; --note: #5d6676; --warnc: #b3261e; }
