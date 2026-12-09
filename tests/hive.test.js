@@ -365,7 +365,7 @@ test('the maintainer is a guard bee under the cluster it works with, not a clust
   }
 });
 
-test('GOD is a badger on the meadow at the left edge, not a cluster, with no trails; the meadow widens by its strip', () => {
+test('GOD (the badger session) is a hummingbird hovering left of the comb, not a cluster, with no trails; the drawing widens by its strip', () => {
   for (const G of ['GOD', 'god-agent-efficiency-profiling']) {
     const agents = [...AGENTS, ag(G, 'stalled', 7e6)];
     const msgs = { ...MSGS, pairs: [...MSGS.pairs, { a: G, b: 'LOOP', count: 2, last: '2026-11-23T05:00:00Z' }] };
@@ -373,24 +373,26 @@ test('GOD is a badger on the meadow at the left edge, not a cluster, with no tra
     assert.ok(!L.clusters.some((h) => h.name === G), 'no cluster');
     assert.ok(!L.paths.some((p) => p.a === G || p.b === G), 'no trails');
     assert.equal(L.badger.agent.name, G, 'its status row, for the tap');
-    assert.equal(L.badger.y, L.surface);
-    assert.ok(L.pad > 0 && L.width === A.width + L.pad, 'the meadow widens by the strip');
+    assert.ok(L.pad > 0 && L.width === A.width + L.pad, 'the drawing widens by the strip');
     assert.equal(L.patch.cx, A.patch.cx + L.pad, 'everything else moves over');
     assert.equal(L.comb.x0, A.comb.x0 + L.pad, 'the comb with it');
-    assert.ok(L.badger.x - 3.4 * L.badger.k > 2 && L.badger.x < L.comb.x0, 'right of the height scale (x = 1), left of the comb');
-    assert.ok(L.surface - 3.6 * L.badger.k > L.foot, 'clear below the comb');
+    // The bird is 6.4 x 5.2 blocks before its scale: from -3 to 3.4 across, from -2.3 to 2.9 down.
+    const b = L.badger;
+    assert.ok(b.x - 3 * b.k > 2 && b.x + 3.4 * b.k < L.comb.x0, 'right of the height scale (x = 1), left of the comb');
+    assert.ok(b.y - 2.3 * b.k > L.bough && b.y + 2.9 * b.k < L.foot, 'in the air beside the comb, below the bough');
     const s = H.svg(agents, { messages: msgs });
-    assert.match(s, /<g class="badger" /);
-    assert.match(s, /data-k="badger"/);
+    assert.match(s, new RegExp(`<g class="badger" transform="translate\\(${r2(b.x)} ${r2(b.y)}\\) scale\\(${r2(b.k)}\\)">.*?fill="#2f9e6e"`), 'the bird, in its green');
+    const hit = /<rect data-k="badger" x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)"\/>/.exec(s).slice(1).map(Number);
+    assert.ok(hit[0] <= b.x - 3 * b.k && hit[0] + hit[2] >= b.x + 3.4 * b.k && hit[1] <= b.y - 2.3 * b.k && hit[1] + hit[3] >= b.y + 2.9 * b.k, 'its tap target covers it');
     assert.doesNotMatch(H.svg(agents, { mini: true }), /data-k="badger"/, 'no tap target in the mini hive');
   }
   const A = H.layout(AGENTS);
-  assert.ok(!A.badger && A.pad === 0, 'without GOD: no badger, no strip');
+  assert.ok(!A.badger && A.pad === 0, 'without GOD: no hummingbird, no strip');
   assert.ok(!H.isGod('Goddard') && !H.isGod('MED-god') && !H.isGod('badgers'), 'only badger, GOD or god-...');
   assert.ok(H.isGod('badger') && H.isGod('god-agent-efficiency-profiling'), 'its name since T-0445, and the old one');
 });
 
-test('the triage owl sits on the meadow at the right edge, not a cluster, with no trails; the meadow widens by its strip', () => {
+test('the triage owl session is a spider on a web under the bough, right of the comb; not a cluster, with no trails; the drawing widens by its strip', () => {
   const O = 'issue-triage-owl';
   const agents = [...AGENTS, ag(O, 'working', 2e6), ag('GOD', 'stalled', 7e6)];
   const msgs = { ...MSGS, pairs: [...MSGS.pairs, { a: O, b: 'LOOP', count: 3, last: '2026-12-01T05:00:00Z' }] };
@@ -398,19 +400,28 @@ test('the triage owl sits on the meadow at the right edge, not a cluster, with n
   assert.ok(!L.clusters.some((h) => h.name === O), 'no cluster');
   assert.ok(!L.paths.some((p) => p.a === O || p.b === O), 'no trails');
   assert.equal(L.owl.agent.name, O, 'its status row, for the tap');
-  assert.equal(L.owl.y, L.surface);
-  assert.ok(L.opad > 0 && L.width === A.width + L.opad, 'the meadow widens by the strip');
-  assert.equal(L.patch.cx, A.patch.cx, 'nothing else moves');
-  assert.ok(L.owl.x - 2.4 * L.owl.k > L.comb.x1 && L.owl.x + 2.4 * L.owl.k < L.width, 'between the comb and the right edge');
-  assert.ok(L.surface - 6.1 * L.owl.k > L.foot, 'clear below the comb');
+  assert.equal(L.owl.y, L.bough, 'it hangs from the bough\'s underside');
+  assert.ok(L.opad > 0 && L.width === A.width + L.opad, 'the drawing widens by the strip');
+  assert.deepEqual([L.patch, L.comb], [A.patch, A.comb], 'nothing on the comb moves');
+  // The web is 7.2 x 8.3 blocks before its scale: 3.6 either side of its threads' middle, 8.3 down from the bough.
+  const w = L.owl;
+  assert.ok(w.x - 3.6 * w.k > L.comb.x1 && w.x + 3.6 * w.k <= L.width, 'right of the comb');
+  assert.ok(w.y + 8.3 * w.k < L.surface, 'clear of the meadow');
   const G = H.layout(agents, { messages: msgs, gap: 30 });
-  assert.ok(G.owl.x - 2.4 * G.owl.k > G.gap.x1, 'and right of the tree\'s gap');
-  assert.ok(L.badger.x < L.patch.cx && L.owl.x > L.patch.cx, 'badger left, owl right');
+  assert.ok(G.owl.x + 3.6 * G.owl.k <= G.gap.x0 && G.gap.x1 === G.width, 'the tree\'s gap is to the web\'s right');
+  assert.ok(L.badger.x < L.patch.cx && L.owl.x > L.patch.cx, 'hummingbird left, web right');
   const s = H.svg(agents, { messages: msgs });
-  assert.match(s, /<g class="owl" /);
-  assert.match(s, /data-k="owl"/);
+  const web = new RegExp(`<g class="owl" transform="translate\\(${r2(w.x)} ${r2(w.y)}\\) scale\\(${r2(w.k)}\\)">(.*?)<g class="hits"`).exec(s);
+  assert.ok(web, 'drawn at its place, after everything else in the drawing');
+  assert.equal((web[1].match(/ Z"\/>/g) || []).length, 3, 'three rings');
+  assert.match(web[1], /<ellipse [^>]*fill="#2a1f16"\/><circle [^>]*fill="#2a1f16"\/>/, 'the spider on its hub');
+  assert.match(web[1], /fill="#fbf6e4"/, 'and its list of issues');
+  // The bough runs over the web: its underside reaches the drawing's right edge.
+  assert.match(s, new RegExp(`<rect x="\\d+" y="${L.bough - 1}" width="\\d+" height="1" fill="#523621"/>`));
+  const hit = /<rect data-k="owl" x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)"\/>/.exec(s).slice(1).map(Number);
+  assert.ok(hit[0] <= w.x - 3.6 * w.k && hit[0] + hit[2] >= w.x + 3.6 * w.k && hit[1] <= w.y && hit[1] + hit[3] >= w.y + 8.3 * w.k, 'its tap target covers it');
   assert.doesNotMatch(H.svg(agents, { mini: true }), /data-k="owl"/, 'no tap target in the mini hive');
-  assert.ok(!H.layout(AGENTS).owl && H.layout(AGENTS).opad === 0, 'without the owl: no owl, no strip');
+  assert.ok(!H.layout(AGENTS).owl && H.layout(AGENTS).opad === 0, 'without the owl session: no web, no strip');
   assert.ok(H.isOwl('owl') && H.isOwl('LOW-owl') && !H.isOwl('bowling') && !H.isOwl('MED-issues'), 'issue-triage... or the word owl');
 });
 
@@ -433,7 +444,7 @@ test('godEntries: GOD\'s latest profile, its open questions and its other open c
   assert.deepEqual(H.godEntries([]), { profile: null, questions: [], open: [] });
 });
 
-test('opts.gap leaves open meadow to the comb\'s right, for the tree: nothing on the comb moves, the meadow widens', () => {
+test('opts.gap leaves open meadow at the right, for the tree: nothing on the comb moves, the meadow widens', () => {
   const a = H.layout(AGENTS), b = H.layout(AGENTS, { gap: 14 });
   assert.equal(a.gap, null);
   assert.equal(b.width, a.width + 14);
