@@ -80,8 +80,18 @@
     tree = { paths: new Set(blobs.map((x) => x.path)), sha: new Map(blobs.map((x) => [x.path, x.sha])), at: Date.now(), root: t.sha };
     if (tree.paths.has('state/priorities.json')) priorities = await getJSON('state/priorities.json').catch(() => priorities);
     usePriorities();
+    if (tree.paths.has(RECEIPTS)) receipts = ((await getJSON(RECEIPTS).catch(() => null)) || {}).receipts || receipts;
+    for (const w of [...treeWatchers]) if (!w()) treeWatchers.delete(w);
     return tree;
   }
+
+  // The loop's receipt for each message it has tried to deliver ({path: {state: delivered|failed, at|why}}), read
+  // with the tree. A message box lists them (messageBox).
+  const RECEIPTS = 'state/message_receipts.json';
+  let receipts = {};
+  // Parts of the page that follow the ledger without a redraw: each is called after every tree load, and dropped
+  // once it returns false (its element has left the page).
+  const treeWatchers = new Set();
 
   // Session priorities (state/priorities.json {name: {priority, set_at, set_by}}): the order everywhere (LOOP,
   // IMPLEMENT, then high, med, low), and a session's lit cells and bees on the Hive tab. Hugh sets one in the Status tab: it is saved as
@@ -1329,17 +1339,60 @@
 
   // "Message <agent>": typed into its session by the loop. Used on Status and in the Hive tab (a session's info).
   // Its draft is keyed by the agent's name, so one half-written message shows in both places.
+  // Under the box: the last SENT_SHOWN messages sent to the agent, each with its delivery state (LoopMessages.sent);
+  // the summary carries the newest one's state, so it shows with the box closed. Both follow the ledger while the
+  // box stays on the page. A message's text is fetched only while the box is open.
+  const SENT_SHOWN = 3;
+  const SENT_STATE = {
+    delivered: (m) => `Delivered ${age(m.at)} ago`,
+    failed: (m) => `Not delivered: ${m.why || 'no reason given'}`,
+    waiting: (m) => `Waiting to be delivered · sent ${age(m.sent)} ago`,
+    unknown: (m) => `Sent ${age(m.sent)} ago · no delivery record`,
+  };
+  const SENT_SHORT = { delivered: (m) => `delivered ${age(m.at)} ago`, failed: () => 'not delivered', waiting: () => 'waiting to be delivered' };
+  const sentDocs = new Map();      // path -> Promise of the message's JSON (a sent message never changes)
+  const sentDoc = (p) => {
+    if (!sentDocs.has(p)) sentDocs.set(p, getJSON(p).catch((e) => { sentDocs.delete(p); throw e; }));
+    return sentDocs.get(p);
+  };
   function messageBox(r, open) {
-    return el('details', { class: 'detail amsg', 'data-agent': r.name, open: open || draftGet(`agent.${r.name}.message`) ? true : null },
-      el('summary', {}, `Message ${r.name}`),
+    const last = el('span', { class: 'mlast' });
+    const list = el('div', { class: 'msent' });
+    const fill = () => {
+      const ms = window.LoopMessages.sent(tree.paths, r.job, receipts, SENT_SHOWN);
+      const newest = ms[0] && ms[0].state !== 'unknown' ? ms[0] : null;
+      last.className = `mlast ${newest ? newest.state : ''}`;
+      last.textContent = newest ? ` · ${SENT_SHORT[newest.state](newest)}` : '';
+      list.replaceChildren(ms.length ? el('div', { class: 'who' }, 'Sent') : '', ...ms.map((m) => {
+        const text = el('div', { class: 'mtext' });
+        const state = el('div', { class: `mstate ${m.state}` }, SENT_STATE[m.state](m));
+        if (box.open) {
+          sentDoc(m.path).then((j) => {
+            text.textContent = window.LoopMessages.gist(j);
+            if (m.state === 'waiting' && heldNow && !j.urgent) state.append(' · held until the usage reset');
+          }).catch(() => {});
+        }
+        return el('div', { class: 'msentrow', 'data-state': m.state }, text, state);
+      }));
+    };
+    const box = el('details', { class: 'detail amsg', 'data-agent': r.name, open: open || draftGet(`agent.${r.name}.message`) ? true : null },
+      el('summary', {}, `Message ${r.name}`, last),
       composer({
         placeholder: 'Guide this agent. It is typed into its session within seconds (or restarts it). Images welcome.',
         enterSends: false,
         sendLabel: 'Send',
         urgent: true,
         draft: `agent.${r.name}.message`,
-        onSend: async (text, imgs, o) => { await send('messages', r.job, { kind: 'message', to: r.name, text, ...(o.urgent ? { urgent: true } : {}) }, imgs); },
-      }));
+        onSend: async (text, imgs, o) => {
+          await send('messages', r.job, { kind: 'message', to: r.name, text, ...(o.urgent ? { urgent: true } : {}) }, imgs);
+          fill();
+        },
+      }), list);
+    box.addEventListener('toggle', () => { if (box.open) fill(); });
+    fill();
+    let placed = false;      // the watcher starts before the box is on the page: it ends once the box has been and gone
+    treeWatchers.add(() => { placed = placed || box.isConnected; if (placed && !box.isConnected) return false; fill(); return true; });
+    return box;
   }
 
   async function showStatus() {
