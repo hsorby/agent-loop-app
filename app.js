@@ -2,7 +2,7 @@
 // detail requests back as new files. No server: the token and repo name stay in this browser.
 (function () {
   'use strict';
-  const { el, inline } = window.LoopRender;
+  const { el, inline, md } = window.LoopRender;
   const API = 'https://api.github.com';
   const $ = (s) => document.querySelector(s);
   const main = () => $('#main');
@@ -1339,22 +1339,50 @@
 
   // "Message <agent>": typed into its session by the loop. Used on Status and in the Hive tab (a session's info).
   // Its draft is keyed by the agent's name, so one half-written message shows in both places.
-  // Under the box: the last SENT_SHOWN messages sent to the agent, each with its delivery state (LoopMessages.sent);
-  // the summary carries the newest one's state, so it shows with the box closed. Both follow the ledger while the
-  // box stays on the page. A message's text is fetched only while the box is open.
+  // Under the box: the last SENT_SHOWN messages sent to the agent, each with its delivery state (LoopMessages.sent)
+  // and, once the session's turn has ended, the session's reply (replyView); the summary carries the newest one's
+  // state, so it shows with the box closed. Both follow the ledger while the box stays on the page. A message's text
+  // is fetched only while the box is open.
   const SENT_SHOWN = 3;
   const SENT_STATE = {
     delivered: (m) => `Delivered ${age(m.at)} ago`,
+    working: (m) => `Delivered ${age(m.at)} ago, working on it`,
+    replied: (m) => (m.reply.text ? `Replied ${age(m.reply.at)} ago` : `Finished ${age(m.reply.at)} ago without a reply`),
     failed: (m) => `Not delivered: ${m.why || 'no reason given'}`,
     waiting: (m) => `Waiting to be delivered · sent ${age(m.sent)} ago`,
     unknown: (m) => `Sent ${age(m.sent)} ago · no delivery record`,
   };
-  const SENT_SHORT = { delivered: (m) => `delivered ${age(m.at)} ago`, failed: () => 'not delivered', waiting: () => 'waiting to be delivered' };
+  const SENT_SHORT = { delivered: (m) => `delivered ${age(m.at)} ago`, working: () => 'working on it',
+    replied: (m) => (m.reply.text ? `replied ${age(m.reply.at)} ago` : `finished ${age(m.reply.at)} ago`),
+    failed: () => 'not delivered', waiting: () => 'waiting to be delivered' };
   const sentDocs = new Map();      // path -> Promise of the message's JSON (a sent message never changes)
   const sentDoc = (p) => {
     if (!sentDocs.has(p)) sentDocs.set(p, getJSON(p).catch((e) => { sentDocs.delete(p); throw e; }));
     return sentDocs.get(p);
   };
+  // A session's reply under its message: its opening (LoopMessages.opening), and a button for the rest when there is
+  // more. A reply stays shown whole across redraws (replyOpen: those messages' paths).
+  const replyOpen = new Set();
+  function replyView(m) {
+    const { head, more } = window.LoopMessages.opening(m.reply.text);
+    const body = el('div', { class: 'md' });
+    const cut = m.reply.cut ? el('div', { class: 'who' }, 'The loop cut the reply here: the rest is in the session.') : null;
+    const draw = () => {
+      const whole = !more || replyOpen.has(m.path);
+      body.innerHTML = md(whole ? m.reply.text : head);
+      if (cut) cut.hidden = !whole;
+      if (toggle) {
+        toggle.textContent = whole ? 'Show less' : 'Show the rest';
+        toggle.setAttribute('aria-expanded', String(whole));
+      }
+    };
+    const toggle = more ? el('button', { class: 'link', type: 'button', onclick: () => {
+      if (!replyOpen.delete(m.path)) replyOpen.add(m.path);
+      draw();
+    } }) : null;
+    draw();
+    return el('div', { class: 'mreply' }, body, cut, toggle);
+  }
   function messageBox(r, open) {
     const last = el('span', { class: 'mlast' });
     const list = el('div', { class: 'msent' });
@@ -1372,7 +1400,7 @@
             if (m.state === 'waiting' && heldNow && !j.urgent) state.append(' · held until the usage reset');
           }).catch(() => {});
         }
-        return el('div', { class: 'msentrow', 'data-state': m.state }, text, state);
+        return el('div', { class: 'msentrow', 'data-state': m.state }, text, state, m.reply && m.reply.text ? replyView(m) : null);
       }));
     };
     const box = el('details', { class: 'detail amsg', 'data-agent': r.name, open: open || draftGet(`agent.${r.name}.message`) ? true : null },

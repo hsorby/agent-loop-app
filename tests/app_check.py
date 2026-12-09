@@ -940,6 +940,44 @@ def check_receipts(browser, base, loop_bin, tmp, vp, label, shots, failures):
     if shots:
         hive.locator('.hinfo').scroll_into_view_if_needed()
         hive.screenshot(path=f'{shots}/{label}-receipts-hive.png')
+    # The session's reply. A message whose turn is under way says so; once the turn has ended its reply is under it:
+    # the opening, and the rest on a tap. A reply shown whole stays whole when the box next follows the ledger.
+    reply = ('The tab is renamed to **Hive**.\n\n- the legend\n- the hints\n\n' + 'Then the checks ran. ' * 20
+             + '\n\nSee `' + 'x' * 120 + '`.\n\nLast line of the reply.')
+    replied = {**known, m4: {'state': 'failed', 'why': 'no such session; left for LOOP'},
+               m3: {'state': 'delivered', 'at': iso(57.6), 'started': iso(57.6), 'reply': {'at': iso(5), 'text': reply, 'cut': True}}}
+    receipts({**replied, new: {'state': 'delivered', 'at': iso(0), 'started': iso(0)}})
+    hive.clock.run_for(61_000)
+    R = f'{HBOX}[data-mark="same"] .msentrow[data-state="replied"]'
+    hive.locator(f'{R} .mreply').wait_for()
+    shown = lambda: hive.locator(f'{HBOX} .msentrow').evaluate_all(
+        "(xs) => xs.map((x) => [x.dataset.state, x.querySelector('.mstate').textContent, x.querySelectorAll('.mreply').length])")
+    got = shown()
+    head = hive.locator(f'{HBOX} summary').inner_text()
+    check(hive, [x[0] for x in got] == ['working', 'failed', 'replied'] and [x[2] for x in got] == [0, 0, 1]
+          and re.fullmatch(r'Delivered \d+ min ago, working on it', got[0][1]) and re.fullmatch(r'Replied \d+ min ago', got[2][1])
+          and head == 'Message HIGH-a · working on it',
+          f'Reply: a message says its turn is under way, then that the session replied ({got}, {head!r})', failures)
+    view = lambda: hive.locator(f'{R} .mreply').evaluate(
+        "(x) => [x.querySelector('.md').innerText, x.querySelector('button').textContent, x.querySelector('button').getAttribute('aria-expanded'),"
+        " x.querySelector('.who').hidden, x.querySelectorAll('.md strong, .md li').length, x.scrollWidth <= x.clientWidth + 1]")
+    text, button, expanded, cut_hidden, marks, fits = view()
+    check(hive, text.startswith('The tab is renamed to Hive.') and 'the hints' in text and 'Then the checks ran' not in text
+          and [button, expanded, cut_hidden, marks] == ['Show the rest', 'false', True, 3],
+          f'Reply: its opening is under the message, with a button for the rest ({text!r}, {button!r}, {expanded}, {cut_hidden}, {marks})', failures)
+    hive.locator(f'{R} .mreply button').click()
+    text, button, expanded, cut_hidden, marks, fits = view()
+    check(hive, text.rstrip().endswith('Last line of the reply.') and [button, expanded, cut_hidden, fits] == ['Show less', 'true', False, True],
+          f'Reply: the button shows all of it, says where the loop cut it, and it fits the box ({text[-40:]!r}, {button!r}, {expanded}, {cut_hidden}, {fits})', failures)
+    if shots:
+        hive.locator(HBOX).screenshot(path=f'{shots}/{label}-reply.png')
+    receipts({**replied, new: {'state': 'delivered', 'at': iso(0), 'started': iso(0), 'reply': {'at': iso(0), 'text': ''}}})
+    hive.clock.run_for(61_000)
+    hive.locator(f'{HBOX}[data-mark="same"] .msentrow[data-state="replied"]').nth(1).wait_for()
+    got, (text, button, *_) = shown(), view()
+    check(hive, re.fullmatch(r'Finished \d+ min ago without a reply', got[0][1]) and got[0][2] == 0
+          and text.rstrip().endswith('Last line of the reply.') and button == 'Show less',
+          f'Reply: a turn that ended without text says so; a reply shown whole stays whole when the box redraws ({got}, {button!r})', failures)
     check(page, not errors, f'Receipts: no page errors {errors}', failures)
     ctx.close()
 
