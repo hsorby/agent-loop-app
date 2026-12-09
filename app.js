@@ -84,7 +84,7 @@
   }
 
   // Session priorities (state/priorities.json {name: {priority, set_at, set_by}}): the order everywhere (LOOP,
-  // IMPLEMENT, then high, med, low), and a session's lit cells and bees on the Tree tab. Hugh sets one in the Status tab: it is saved as
+  // IMPLEMENT, then high, med, low), and a session's lit cells and bees on the Hive tab. Hugh sets one in the Status tab: it is saved as
   // priority_requests/<stamp>.json and the ledger applies it within two minutes. Until then it is kept on this device
   // (across reloads) and shown as if applied, marked "sent".
   let priorities = {};
@@ -672,7 +672,7 @@
       rest.length ? el('details', { class: 'pmore' }, el('summary', {}, `Older (${rest.length})`), rest.map(row)) : null);
   }
 
-  // A session's role colour (its lit cells on the Tree tab: IMPLEMENT blue; high priority red, med amber, low green).
+  // A session's role colour (its lit cells on the Hive tab: IMPLEMENT blue; high priority red, med amber, low green).
   const roleDot = (name) => {
     const role = H.roleOf({ name });
     return el('i', { class: 'rdot', style: `background:${H.LIGHTS[role]}`, title: role === 'loop' ? 'LOOP' : H.ROLE_TEXT[role] });
@@ -871,9 +871,9 @@
     return { next: rest[0] || null, pos: k >= 0 ? k + 1 : null, total: list.length };
   }
   // Where an item page's back links go: the last view shown that is not an item (a board tab, Permission, Status, Manual,
-  // the Tree), set by route() and showList(). An item opened straight from a link goes back to its own board tab.
+  // the Hive), set by route() and showList(). An item opened straight from a link goes back to its own board tab.
   let backTo = null;
-  const VIEW_NAMES = { permission: 'Permission', issues: 'Issues', status: 'Status', manual: 'Manual', tree: 'Tree' };
+  const VIEW_NAMES = { permission: 'Permission', issues: 'Issues', status: 'Status', manual: 'Manual', hive: 'Hive' };
   function backOf(row) {
     if (backTo) return backTo;
     const tab = SECTIONS.find(([k]) => k === sectionOf(row));
@@ -1327,7 +1327,7 @@
       el('div', { class: 'who' }, 'The reviewer predicts each bundled PR\'s verdict before you answer; nothing is accepted for you.'));
   }
 
-  // "Message <agent>": typed into its session by the loop. Used on Status and in the Tree tab (a session's info).
+  // "Message <agent>": typed into its session by the loop. Used on Status and in the Hive tab (a session's info).
   // Its draft is keyed by the agent's name, so one half-written message shows in both places.
   function messageBox(r, open) {
     return el('details', { class: 'detail amsg', 'data-agent': r.name, open: open || draftGet(`agent.${r.name}.message`) ? true : null },
@@ -1679,7 +1679,7 @@
     });
     main().replaceChildren(
       el('h2', { class: 'permh' }, 'Tasks ', el('span', { class: 'n' }, String(open.length))),
-      el('p', { class: 'who' }, 'What each agent has been given to do, under what it is doing now. Queued tasks wait their turn behind the one under way; the flowers on the Tree tab are the tasks queued or under way.'),
+      el('p', { class: 'who' }, 'What each agent has been given to do, under what it is doing now. Queued tasks wait their turn behind the one under way; the flowers on the Hive tab are the tasks queued or under way.'),
       sw,
       ...(sections.length ? sections : [el('p', { class: 'empty' }, tasks.length ? 'Nothing here.' : 'No tasks yet.')]),
       done.length ? el('details', { class: 'tdone' }, el('summary', {}, `Done in the last ${TASK_DONE_DAYS} days (${done.length})`),
@@ -2344,10 +2344,10 @@
   // The sky's usage figure (state/usage.json with `stale` added, see scene.js skyOf) and the meadow's flowers, the tasks
   // queued for the agents (status.json usage.food: {total, per_session}), set by showTree.
   let skyUsage = null, food = null;
-  // Escape closes the Tree tab's pinned info line (treeEscape, set by showTree).
+  // Escape closes the Hive tab's pinned info line (treeEscape, set by showTree).
   let treeEscape = null;
   document.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && treeEscape && location.hash.startsWith('#/tree')) treeEscape();
+    if (ev.key === 'Escape' && treeEscape && location.hash.startsWith('#/hive')) treeEscape();
   });
   // Idle with work (status.json idle_with_work): its tasks, and when the maintainer was told.
   let taskTitles = new Map(), allTasks = [];
@@ -2501,7 +2501,7 @@
     beesFrame = requestAnimationFrame(step);
   }
 
-  // ------------------------------------------------------------ Tree: the growth tree beside the hive (scene.js)
+  // ------------------------------------------------------------ Hive tab: the hive and the growth tree beside it (scene.js)
   // One drawing: the sessions' comb hangs from a bough over a meadow, and the tree stands on the meadow to its right.
   // The view is a camera over it (sceneCam, in the hive's blocks; kept across
   // redraws until Reset): Ctrl+wheel or a trackpad pinch zooms toward the pointer, a mouse drag pans, Shift+wheel
@@ -2737,7 +2737,7 @@
     const before = key();
     setPoll(async () => {
       await loadTree();
-      if (key() !== before && location.hash.startsWith('#/tree') && !main().querySelector('.gcreature input:focus')
+      if (key() !== before && location.hash.startsWith('#/hive') && !main().querySelector('.gcreature input:focus')
         && !info.querySelector('details[open], .hmsg')) redraw();
     }, 60_000);
   }
@@ -2746,17 +2746,17 @@
   const wide = () => matchMedia('(min-width: 1100px)').matches;
   async function drawSide() {
     const side = $('#gside');
-    if (!wide() || !cfg.token || /^#\/(tree|hills|settings)/.test(location.hash)) {
+    if (!wide() || !cfg.token || /^#\/(hive|settings)/.test(location.hash)) {
       side.hidden = true;
       document.body.classList.remove('with-side');
-      if (cfg.token && !mineLoaded) await loadMine();        // so the first Mine or Tree opens at once
+      if (cfg.token && !mineLoaded) await loadMine();        // so the first Mine or Hive opens at once
       return;
     }
     if (!mineLoaded) await loadMine();
     const state = growthState();
-    const pic = el('a', { class: 'gmini', href: '#/tree', title: 'Open the tree' });
+    const pic = el('a', { class: 'gmini', href: '#/hive', title: 'Open the tree' });
     pic.innerHTML = G.svg(state, { mini: true });
-    side.replaceChildren(el('div', { class: 'gsidehead' }, el('a', { href: '#/tree' }, 'Tree'),
+    side.replaceChildren(el('div', { class: 'gsidehead' }, el('a', { href: '#/hive' }, 'Tree'),
       el('span', { class: 'who' }, ` ${state.stage} · ${metres(state.height)}`,
         state.streak ? ` · ${state.streak} d · ${state.mult.toFixed(1)}x` : '')), pic);
     side.style.top = `${$('header.bar').offsetHeight}px`;
@@ -2822,12 +2822,12 @@
     const hash = location.hash;
     const h = hash.replace(/^#\/?/, '').split('/');
     if (h[0] === 'mine') { location.replace(`#/manual${h[1] ? '/' + h[1] : ''}`); return; }   // the tab's old name
-    if (h[0] === 'hills') { location.replace('#/tree'); return; }                               // the hive is on the Tree tab
+    if (h[0] === 'tree' || h[0] === 'hills') { location.replace('#/hive'); return; }            // the tab's old names
     refreshItem = null;
     if (!quiet) justSent = null;
     treeWasCached = false;
     try {
-      const meta = ['status', 'manual', 'tree', 'tasks'].includes(h[0]) ? h[0] : 'work';     // Permission is a tab under Agents
+      const meta = ['status', 'manual', 'hive', 'tasks'].includes(h[0]) ? h[0] : 'work';     // Permission is a tab under Agents
       document.querySelectorAll('.meta a').forEach((a) => a.classList.toggle('on', a.dataset.meta === meta));
       if (VIEW_NAMES[h[0]]) backTo = { hash, label: VIEW_NAMES[h[0]] };
       if (h[0] === 'item' && h[1]) await showItem(h[1]);
@@ -2836,7 +2836,7 @@
       else if (h[0] === 'permission') await showPermission();
       else if (h[0] === 'issues') await showIssues(h[1]);
       else if (h[0] === 'manual') await showMine(h[1]);
-      else if (h[0] === 'tree') await showTree();
+      else if (h[0] === 'hive') await showTree();
       else if (h[0] === 'settings') showSettings();
       else await showList(h[0] === 'list' ? h[1] : null, h[0] === 'list' ? h[2] : null);
       if (!quiet) window.scrollTo(0, 0);
