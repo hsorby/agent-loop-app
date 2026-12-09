@@ -312,7 +312,8 @@
       const hill = n >= 0 ? n : list.findIndex((h) => h.kind === 'food');
       const k = Math.max(1, width / 100);                  // it grows with the hive, so it reads on a phone (as the "!" does)
       const hm = hill >= 0 ? list[hill].home : { cx: fx, y0: top0 + TIER, h: 0 };
-      L.beetle = { x: hm.cx, y: hm.y0 + hm.h + LABEL + 0.6 + 2.4 * k, k, hill,
+      // Under the cluster's name; in a hive so wide that the guard has outgrown that room, at the comb's foot.
+      L.beetle = { x: hm.cx, y: Math.min(hm.y0 + hm.h + LABEL + 0.6 + 2.4 * k, foot - 0.5 - 0.9 * k), k, hill,
         agent: (agents || []).find((a) => a && a.name === mt.name) || { name: mt.name },
         at: mt.at || null, why: mt.why || null, since: mt.since || null, source: mt.source || null };
     }

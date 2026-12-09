@@ -1,9 +1,10 @@
-// Unit tests for scene.js (the growth tree standing on the ant farm): node --test tests/scene.test.js
+// Unit tests for scene.js (the growth tree beside the hive): node --test tests/scene.test.js
 process.env.TZ = 'Pacific/Auckland';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const G = require('../growth.js');
 const S = require('../scene.js');
+const H = require('../anthills.js');
 const EX = require('../tools/tree_examples.js');
 
 const NOW = '2026-12-10T12:00:00';
@@ -16,7 +17,7 @@ const read = (id, day) => ({ id, kind: 'read', done: true, created: `${day}T09:0
 const grown = (days) => { const { entries, writes } = EX.history(days); return EX.snapshot(entries, writes, days).s; };
 const within = (p, b) => p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1;
 
-test('the tree stands on the surface in a gap between LOOP\'s fruit pile and the first anthill to its right', () => {
+test('the tree stands on the meadow in a gap to the comb\'s right', () => {
   for (const st of [young(), grown(5 * 365)]) {
     const sc = S.scene(st, AGENTS);
     const g = st.chains[0].segs[0];
@@ -24,24 +25,35 @@ test('the tree stands on the surface in a gap between LOOP\'s fruit pile and the
     const half = S.SCALE * g.w0 / 2;
     assert.equal(foot.y, sc.L.surface);
     assert.equal(foot.x, sc.L.gap.cx);
-    const pile = sc.L.food.x0 + sc.L.food.w;
-    const next = Math.min(...sc.L.hills.filter((h) => h.kind === 'home' && h.x > sc.L.food.cx).map((h) => h.mound.x0));
-    assert.ok(foot.x - half >= pile + 4, `trunk ${foot.x - half} clear of the pile ${pile}`);
-    assert.ok(foot.x + half <= next - 4, `trunk ${foot.x + half} clear of the anthill ${next}`);
+    assert.ok(foot.x - half >= sc.L.comb.x1 + 12, `trunk ${foot.x - half} clear of the comb ${sc.L.comb.x1}`);
+    assert.ok(foot.x + half <= sc.L.width - 12, `trunk ${foot.x + half} clear of the right edge ${sc.L.width}`);
     assert.ok(sc.L.gap.x1 - sc.L.gap.x0 >= S.GAP);
     assert.match(sc.svg, new RegExp(`<g class="tree" transform="translate\\(${sc.L.gap.cx} ${sc.L.surface}\\) scale\\(${S.SCALE}\\)"`));
   }
 });
 
-test('the default view frames every anthill, anthome and the trunk\'s foot', () => {
+test('the bough is the tree\'s branch once the tree is taller than it; over a shorter tree it runs off the scene\'s right', () => {
+  // The bough's underside is one run of blocks in a colour of its own.
+  const under = (sc) => [...sc.svg.matchAll(/<rect x="(-?\d+)" y="(\d+)" width="(\d+)" height="1" fill="#523621"\/>/g)].map((m) => m.slice(1).map(Number));
+  const up = (sc) => (sc.L.surface - sc.L.roof) / S.SCALE;       // how high the bough's top is, in metres
+  const small = S.scene(grown(8), AGENTS), tall = S.scene(grown(60), AGENTS);
+  assert.ok(grown(8).height < up(small) && grown(60).height > up(tall), `${grown(8).height} m and ${grown(60).height} m either side of ${up(small)} m`);
+  const [[x, y, w]] = under(small);
+  assert.ok(x >= 0 && x < small.L.comb.x0 && y === small.L.bough - 1);
+  assert.ok(x + w >= small.box.x1 + (small.box.x1 - small.box.x0), 'past the widest view');
+  const [[x2, , w2]] = under(tall);
+  assert.equal(x2 + w2, tall.L.gap.cx, 'it ends in the trunk');
+  assert.ok(tall.svg.indexOf('<g class="tree"') < tall.svg.indexOf('#523621'), 'drawn over the trunk');
+});
+
+test('the default view frames the bough, every cluster, the meadow and the trunk\'s foot', () => {
   const sc = S.scene(young(), AGENTS);
-  for (const hl of sc.L.hills.filter((h) => h.kind === 'home')) {
-    assert.ok(within({ x: hl.mound.x0, y: sc.L.surface - hl.mound.h }, sc.home) && within({ x: hl.mound.x0 + hl.mound.w, y: sc.L.surface }, sc.home), hl.name);
+  for (const hl of sc.L.hills) {
     assert.ok(within({ x: hl.home.x0, y: hl.home.y0 }, sc.home) && within({ x: hl.home.x0 + hl.home.w, y: hl.home.y0 + hl.home.h }, sc.home), hl.name);
   }
-  assert.ok(within({ x: sc.L.food.cx, y: sc.L.surface - S.HOME_SKY + 1 }, sc.home));
+  assert.ok(within({ x: sc.L.comb.x0, y: sc.L.roof - S.HOME_SKY + 1 }, sc.home) && within({ x: sc.L.food.cx, y: sc.L.surface }, sc.home));
   assert.ok(within({ x: sc.L.gap.cx, y: sc.L.surface }, sc.home), 'the trunk\'s foot');
-  const top = Math.min(sc.L.surface - S.HOME_SKY, Math.max(sc.arc.top - 1, sc.L.surface - S.HOME_MAX));   // and the sun's arc
+  const top = Math.min(sc.L.roof - S.HOME_SKY, Math.max(sc.arc.top - 1, sc.L.surface - S.HOME_MAX));   // and the sun's arc
   assert.deepEqual(sc.home, { x0: 0, y0: top, x1: sc.L.width, y1: sc.L.height });
   assert.match(sc.svg, new RegExp(`viewBox="0 ${Math.round(top * 100) / 100} ${sc.L.width} ${Math.round((sc.L.height - top) * 100) / 100}"`));
 });
@@ -52,15 +64,16 @@ test('a grown tree rises above the default view, and the scene grows to hold it'
   assert.equal(sc.box.y0, sc.tree.y0);
   assert.ok(sc.box.x0 <= 0 && sc.box.x1 >= sc.L.width);
   assert.deepEqual([sc.tree.x0, sc.tree.x1, sc.tree.y0], [sc.box.x0, sc.box.x1, sc.box.y0]);
-  const wood = [...sc.svg.matchAll(/<rect x="([-\d.]+)" y="[-\d.]+" width="([\d.]+)" height="[\d.]+" fill="#6e4b2e"\/>/g)];
+  const drawn = sc.svg.slice(sc.svg.indexOf('<g class="tree"'), sc.svg.indexOf('<g class="farm">'));   // the tree's own drawing (the bough is wood too)
+  const wood = [...drawn.matchAll(/<rect x="([-\d.]+)" y="[-\d.]+" width="([\d.]+)" height="[\d.]+" fill="#6e4b2e"\/>/g)];
   const [wx0, wx1] = [Math.min(...wood.map((m) => +m[1])), Math.max(...wood.map((m) => +m[1] + +m[2]))].map((x) => sc.L.gap.cx + S.SCALE * x);
   assert.ok(wx0 >= sc.box.x0 && wx1 <= sc.box.x1, `wood ${wx0}..${wx1} inside ${sc.box.x0}..${sc.box.x1}`);
   assert.equal(sc.box.y1, sc.L.height);
 });
 
-test('a tree wider than the farm widens the ground under it', () => {
+test('a tree wider than the hive widens the ground under it', () => {
   const sc = S.scene(grown(5 * 365), [ag('LOOP', 'working', 1, { loop: true })]);
-  assert.ok(sc.box.x0 < 0 || sc.box.x1 > sc.L.width, `scene ${sc.box.x0}..${sc.box.x1}, farm 0..${sc.L.width}`);
+  assert.ok(sc.box.x0 < 0 || sc.box.x1 > sc.L.width, `scene ${sc.box.x0}..${sc.box.x1}, hive 0..${sc.L.width}`);
   const soil = [...sc.svg.matchAll(/<rect x="([-\d.]+)" y="[\d.]+" width="([\d.]+)" height="[\d.]+" fill="#6e5139"\/>/g)];
   assert.equal(soil.length, 1);
   const bw = sc.box.x1 - sc.box.x0;
@@ -68,23 +81,27 @@ test('a tree wider than the farm widens the ground under it', () => {
   assert.equal(+soil[0][2], 3 * bw, 'and past the right');
 });
 
-test('one sky, a grown tree behind the farm and a young one over it, the tree\'s tap targets on top of the farm\'s', () => {
+test('one sky, a grown tree behind the hive and a young one over the grass, the hive\'s tap targets on top of the tree\'s', () => {
   const st = G.derive([{ id: 'r1', kind: 'read', done: true, created: '2026-12-01T09:00:00', done_at: '2026-12-01T15:00:00' }], {}, {}, NOW);
   const sc = S.scene(st, AGENTS);
   assert.equal((sc.svg.match(/fill="#f3f2ea"\/>/g) || []).length, 1, 'one sky rect');
   assert.ok(!sc.svg.includes('fill="#fff"'), 'no white paper behind the tree');
-  // A young tree is drawn over the farm (its grass would hide it); its tap targets are on top of the farm's.
+  // A young tree is drawn over the hive's drawing (the meadow's grass would hide it).
   const treeBody = sc.svg.indexOf('<g class="tree"'), farm = sc.svg.indexOf('<g class="farm">'), treeHits = sc.svg.lastIndexOf('<g class="tree"');
   assert.ok(farm < treeBody && treeBody < treeHits);
-  // A grown tree stands behind the farm, so its foot is in LOOP's pile.
+  // A grown tree stands behind it: the comb hangs in front of its branches.
   const gs = S.scene(grown(365), AGENTS).svg;
   assert.ok(gs.indexOf('<g class="tree"') < gs.indexOf('<g class="farm">') && gs.indexOf('<g class="farm">') < gs.lastIndexOf('<g class="tree"'));
-  assert.ok(sc.svg.indexOf('data-k="hill"') > farm && sc.svg.indexOf('data-k="hill"') < treeHits);
-  assert.ok(sc.svg.indexOf('data-k="seg" data-i="r1"') > treeHits);
+  // So the hive's tap targets lie over the tree's, in a group of their own.
+  for (const s of [sc.svg, gs]) {
+    const hits = s.lastIndexOf('<g class="farm"><g class="hits"');
+    assert.ok(hits > s.lastIndexOf('<g class="tree"') && s.indexOf('data-k="hill"') > hits && s.indexOf('data-k="seg"') < hits);
+    assert.equal(s.split('<g class="farm">').length - 1, 2, 'the drawing, and the tap targets');
+  }
   assert.equal((sc.svg.match(/class="ant"/g) || []).length, 6 + 5 + 2 + 5);
 });
 
-test('the height scale stands at the farm\'s left edge, its labels to its right', () => {
+test('the height scale stands at the scene\'s left edge, its labels to its right', () => {
   const sc = S.scene(grown(365), AGENTS);
   const m = /<g class="scale">.*?<text x="([-\d.]+)"[^>]*text-anchor="start"[^>]*>(\d+) m<\/text>/.exec(sc.svg);
   assert.ok(m, 'a scale label');
@@ -92,14 +109,14 @@ test('the height scale stands at the farm\'s left edge, its labels to its right'
   assert.ok(x > 0 && x < 1 + 4 * G.CELL * S.SCALE, `label at ${x} blocks, within 4 of the tree's blocks of the edge`);
 });
 
-test('without agents the tree still stands on an empty farm', () => {
+test('without agents the tree still stands, on an empty meadow', () => {
   const sc = S.scene(young(), []);
   assert.equal(sc.L.hills.length, 0);
   assert.match(sc.svg, /tree: none yet/);                         // nothing grown yet: only the marker
   assert.match(S.scene(G.derive([read('a', '2026-12-01')], {}, {}, NOW), []).svg, /data-k="seg"/);
 });
 
-test('a young tree (Q-0036) stands small beside the fruit pile: a marker with its height, a tap target, its own frame', () => {
+test('a young tree (Q-0036) stands small on the meadow: a marker with its height, a tap target, its own frame', () => {
   const st = G.derive([read('a', '2026-12-01')], {}, {}, NOW);
   assert.ok(st.height >= 0.04 && st.height <= 0.06, `height ${st.height}`);
   const sc = S.scene(st, AGENTS);
@@ -118,14 +135,13 @@ test('a young tree (Q-0036) stands small beside the fruit pile: a marker with it
   assert.ok(big.tree.x1 - big.tree.x0 >= big.L.width);
 });
 
-test('anthomes are about 1 m on the tree\'s height scale (Hugh, C-0007), and LOOP\'s pile has no crown', () => {
+test('a cluster is about 1 m on the tree\'s height scale (Hugh, C-0007), and the bough one of the tree\'s blocks thick', () => {
   const sc = S.scene(young(), AGENTS);
   const m = (blocks) => blocks / S.SCALE;
-  // A home grows with its agent's tokens: a typical one is under 1 m, the heaviest user's up to 1.5 m.
-  const homes = sc.L.hills.filter((x) => x.home).map((h) => m(h.home.h)).sort((x, y) => x - y);
-  assert.ok(homes[Math.floor(homes.length / 2)] <= 1 && homes.every((h) => h >= 0.5 && h <= 1.5), `homes ${homes} m`);
-  assert.ok(sc.L.hills.filter((x) => x.mound).every((h) => m(h.mound.h) <= 1), 'mounds under 1 m');
-  assert.ok(!sc.svg.includes('#b89b55'), 'no crown');
+  // A cluster grows with its agent's tokens: a typical one is under 1 m, the heaviest user's up to 1.5 m.
+  const homes = sc.L.hills.filter((x) => x.kind === 'home').map((h) => m(h.home.h)).sort((x, y) => x - y);
+  assert.ok(homes[Math.floor(homes.length / 2)] <= 1 && homes.every((h) => h >= 0.5 && h <= 1.5), `clusters ${homes} m`);
+  assert.equal(m(sc.L.bough - sc.L.roof), G.CELL);
 });
 
 test('deadline birds wait up and out from the crown node they land on: further for later deadlines, bigger when near, a dashed line to it', () => {
@@ -133,7 +149,8 @@ test('deadline birds wait up and out from the crown node they land on: further f
   const st = G.derive([...EX.history(365).entries, due('d1', '2026-12-11'), due('d10', '2026-12-20'), due('d90', '2027-03-10'), due('gone', '2026-12-05')], {}, {}, NOW);
   const sc = S.scene(st, AGENTS);
   const top = Math.min(0, sc.tree.y0, sc.arc.top - 1) - S.BIRD_ROOM;
-  const B = Object.fromEntries(S.birds(st, sc.L, sc.L.gap.cx, top).filter((b) => /^(d\d+|gone)$/.test(b.id)).map((b) => [b.id, b]));
+  const sides = [sc.box.x0, sc.box.x1];
+  const B = Object.fromEntries(S.birds(st, sc.L, sc.L.gap.cx, top, sides).filter((b) => /^(d\d+|gone)$/.test(b.id)).map((b) => [b.id, b]));
   assert.deepEqual(Object.keys(B).sort(), ['d1', 'd10', 'd90'], 'a passed deadline does not fly');
   const dist = (b) => Math.hypot(b.x - b.land.x, b.y - b.land.y);
   assert.ok(dist(B.d1) < dist(B.d10) && dist(B.d10) < dist(B.d90), 'nearer deadlines are nearer their node');
@@ -141,7 +158,7 @@ test('deadline birds wait up and out from the crown node they land on: further f
   assert.ok(B.d1.size > B.d10.size && B.d10.size > B.d90.size && B.d90.size === S.BIRD_SMALL);
   for (const b of Object.values(B)) {
     assert.ok(b.y < b.land.y && Math.sign(b.x - sc.L.gap.cx) === Math.sign(b.land.x - sc.L.gap.cx), `${b.id} above its node, on its side of the trunk`);
-    assert.ok(within(b, sc.box) && b.y >= top - 1e-9 && b.x >= S.BIRD_EDGE - 1e-9 && b.x <= sc.L.width - S.BIRD_EDGE + 1e-9, `${b.id} inside the sky`);
+    assert.ok(within(b, sc.box) && b.y >= top - 1e-9 && b.x >= sides[0] + S.BIRD_EDGE - 1e-9 && b.x <= sides[1] - S.BIRD_EDGE + 1e-9, `${b.id} inside the sky`);
     const lb = G.layout(st).birds.find((x) => x.id === b.id), k = G.treeScale(st);
     assert.deepEqual(b.land, { x: sc.L.gap.cx + S.SCALE * k * lb.x, y: sc.L.surface - S.SCALE * k * lb.y });
     assert.match(sc.svg, new RegExp(`<g class="bird" data-i="${b.id}"><line [^>]*x2="${Math.round(b.land.x * 100) / 100}" y2="${Math.round(b.land.y * 100) / 100}"[^>]*stroke-dasharray`));
@@ -168,7 +185,7 @@ test('night (usage held): a dark sky with stars and a moon in the default view, 
   const at = (s) => sc.svg.indexOf(s);
   assert.ok(at('<g class="farm">') < at('nightshade') && at('nightshade') < at('class="zz"') && at('class="zz"') < sc.svg.lastIndexOf('<g class="tree"'));
   assert.match(sc.svg, /class="nightshade"[^>]*pointer-events="none"/);
-  // Every anthill sleeps: one set of z's per hill (LOOP's pile too), every ant still.
+  // Every session sleeps: one set of z's per hill (the queen too), every bee still.
   assert.equal((sc.svg.match(/class="zz"/g) || []).length, sc.L.hills.length);
   assert.equal((sc.svg.match(/class="ant"/g) || []).length, (sc.svg.match(/class="ant"[^>]*data-still="1"/g) || []).length);
 });
@@ -179,8 +196,8 @@ test('night: an urgent message wakes only that agent while its session works; it
   const zzOf = (sc, name) => sc.svg.includes(`class="zz" data-h="${hill(sc, name)}"`);
   assert.ok(!zzOf(woke, 'HIGH-a') && zzOf(woke, 'MED-c') && zzOf(woke, 'LOW-d') && zzOf(woke, 'LOOP'));
   const ants = (sc, name) => [...sc.svg.matchAll(new RegExp(`<g class="ant" data-h="${hill(sc, name)}"[^>]*>`, 'g'))].map((m) => m[0]);
-  assert.ok(ants(woke, 'HIGH-a').length > 0 && ants(woke, 'HIGH-a').every((a) => !a.includes('data-still')), 'the woken hill\'s ants move');
-  assert.ok(ants(woke, 'LOW-d').length > 0 && ants(woke, 'LOW-d').every((a) => a.includes('data-still')), 'a working, unwoken hill\'s ants stand still');
+  assert.ok(ants(woke, 'HIGH-a').length > 0 && ants(woke, 'HIGH-a').every((a) => !a.includes('data-still')), 'the woken hill\'s bees move');
+  assert.ok(ants(woke, 'LOW-d').length > 0 && ants(woke, 'LOW-d').every((a) => a.includes('data-still')), 'a working, unwoken hill\'s bees sit still');
   const idle = S.scene(young(), AGENTS.map((a) => (a.name === 'HIGH-a' ? { ...a, state: 'idle' } : a)), { usage: { pct: 95, held: true, woken: ['HIGH-a'] } });
   assert.ok(zzOf(idle, 'HIGH-a'), 'woken but idle: asleep again');
 });
@@ -190,15 +207,15 @@ test('day: the sun rises at the left at 0%, is highest at 47.5%, sets at the rig
   for (const agents of [AGENTS, wide]) {
     const sc = S.scene(young(), agents, { usage: { pct: 0 } }), arc = sc.arc, h = sc.home, at = (p) => S.sunAt(p, arc);
     const [a, m, b] = [at(0), at(47.5), at(95)];
-    assert.equal(arc.s, Math.max(1, sc.L.width / S.SUN.per), 'the sun grows with the farm\'s width');
+    assert.equal(arc.s, Math.max(1, sc.L.width / S.SUN.per), 'the sun grows with the hive\'s width');
     assert.deepEqual(arc, S.sunArc(sc.L, S.SCALE * (young().height || 0)));
-    assert.ok(a.x - arc.reach - h.x0 >= S.SUN.margin && h.x1 - b.x - arc.reach >= S.SUN.margin - 1e-9, 'near the edges, clear of the height scale');
+    assert.ok(a.x - arc.reach - h.x0 >= S.SUN.margin - 1e-9 && h.x1 - b.x - arc.reach >= S.SUN.margin - 1e-9, 'near the edges, clear of the height scale');
     assert.ok(Math.abs(m.x - (h.x0 + h.x1) / 2) < 1e-9 && Math.abs(a.y - b.y) < 1e-9 && m.y < a.y - 10, 'low at both ends, highest in the middle');
     assert.ok(at(20).x < at(40).x && at(20).y > m.y && at(70).y < b.y, 'x moves right, y rises then falls');
     assert.deepEqual(at(120), b, 'past 95% it stays set');
     for (const [pct, p] of [[0, a], [47.5, m], [95, b]]) {
       assert.ok(p.y - arc.gap - arc.font >= h.y0, `${pct}%: its label inside the default view`);
-      assert.ok(p.y + arc.reach <= sc.L.surface - S.SUN.ground + 1e-9, `${pct}%: clear of the anthills`);
+      assert.ok(p.y + arc.reach <= sc.L.roof - S.SUN.ground + 1e-9, `${pct}%: clear of the bough`);
     }
   }
   const day = S.scene(young(), AGENTS, { usage: { pct: 26.4, held: false } });
@@ -207,7 +224,7 @@ test('day: the sun rises at the left at 0%, is highest at 47.5%, sets at the rig
   assert.match(day.svg, new RegExp(`<g class="sun"><g [^>]*>.*<circle cx="${Math.round(c.x * 100) / 100}" cy="${Math.round(c.y * 100) / 100}"`));
   assert.match(day.svg, /<text class="sunlabel"[^>]*>26%<\/text>/);
   assert.match(day.svg, /<g class="hits">.*data-k="sky"/);
-  // The sun and its label are drawn over the tree and the farm, so neither hides it.
+  // The sun and its label are drawn over the tree and the hive, so neither hides it.
   const i = (x) => day.svg.indexOf(x);
   assert.ok(i('<g class="sun">') > i('<g class="farm">') && i('<g class="sun">') > i('<g class="tree"') && i('sunlabel') > i('<g class="sun">'));
   assert.match(S.scene(young(), AGENTS, { usage: { pct: 40, stale: true } }).svg, /sunlabel[^>]*opacity="0.45">40%\?</);
@@ -223,7 +240,7 @@ test('the 5-hour usage is a cloud sliding over the sun, its percentage in it, th
     assert.ok(Math.abs(Math.abs(c0.x - sun.x) - (c0.w / 2 + sc.arc.reach)) < 1e-9, `${week}%: at 0% the cloud is just beside the sun`);
     assert.ok((c0.x - sun.x) * (mid - sun.x) > 0, `${week}%: it comes in from the scene's middle`);
     assert.ok(Math.abs(c50.x - sun.x) < Math.abs(c0.x - sun.x) && c100.x === sun.x, `${week}%: at 100% it covers the sun`);
-    assert.ok(c0.x - c0.w / 2 >= 0 && c0.x + c0.w / 2 <= sc.L.width, `${week}%: the cloud stays over the farm`);
+    assert.ok(c0.x - c0.w / 2 >= 0 && c0.x + c0.w / 2 <= sc.L.width, `${week}%: the cloud stays over the hive`);
     assert.match(at(16).svg, /<text class="cloudlabel"[^>]*>5h 16%<\/text>/);
     assert.match(at(16).svg, /a cloud over it at 16% of the 5-hour usage/);
     const i = (x) => at(16).svg.indexOf(x);
@@ -252,35 +269,27 @@ test('night when held, and at 95% with the guard overridden; the lamp when overr
   assert.match(held.svg, /class="scene night"/);
   assert.doesNotMatch(held.svg, /class="sun"|class="lamp"|lampmask/);
   assert.match(held.svg, /<g class="hits">.*data-k="sky"/, 'the moon is a tap target');
-  // Overridden at 97%: night, stars and the moon, a lamp over LOOP's pile lifting the shade around it; nobody asleep.
+  // Overridden at 97%: night, stars and the moon, a lamp over the queen lifting the shade around it; nobody asleep.
   const lit = S.scene(young(), AGENTS, { usage: { pct: 97, override: true } });
   assert.match(lit.svg, /class="scene night"/);
   assert.match(lit.svg, /class="stars"/);
   assert.match(lit.svg, /class="moon"/);
-  assert.match(lit.svg, /<g class="lamp">/);
+  const bulb = /<g class="lamp">.*?<circle cx="([-\d.]+)" cy="([-\d.]+)"/.exec(lit.svg).slice(1).map(Number), queen = lit.L.hills[0].home;
+  assert.ok(bulb[0] === queen.cx && bulb[1] < lit.L.roof && Math.hypot(queen.cx - bulb[0], queen.cy - bulb[1]) < 34, 'the bulb over the bough, the queen in its light');
   assert.match(lit.svg, /class="nightshade"[^>]*mask="url\(#lampmask\)"/);
   assert.match(lit.svg, /<mask id="lampmask"[^>]*>.*fill="url\(#lamphole\)"/);
   assert.ok(lit.svg.indexOf('nightshade') < lit.svg.indexOf('<g class="lamp">'), 'the bulb over the shade');
   assert.doesNotMatch(lit.svg, /class="zz"|data-still/);
   assert.match(lit.svg, /at night \(over the weekly limit, a lamp lit\)/);
-  // Held, an Urgent message woke HIGH-a: the lamp too, and the other anthills asleep.
+  // Held, an Urgent message woke HIGH-a: the lamp too, and the other sessions asleep.
   const woke = S.scene(young(), AGENTS, { usage: { pct: 96, held: true, woken: ['HIGH-a'] } });
   assert.match(woke.svg, /<g class="lamp">/);
   assert.match(woke.svg, /class="zz"/);
 });
 
-test("LOOP's food pile is the tasks queued for the agents: gone with none, higher with more, full at FOOD_FULL", () => {
-  const H = require('../anthills.js');
-  assert.equal(H.FOOD_FULL, 15);
-  assert.equal(H.foodSize(null), 0);
-  assert.equal(H.foodSize({ total: 0, per_session: {} }), 0);
-  assert.equal(H.foodSize({ total: 6 }), 6 / 15);
-  assert.equal(H.foodSize({ total: 40 }), 1);
-  const fruit = (food) => (S.scene(young(), AGENTS, { food }).svg.match(/fill="#(c8553d|e39a3b|9a3d2c)"/g) || []).length;
-  const n = [0, 3, 8, 15, 30].map((k) => fruit({ total: k }));
-  assert.equal(n[0], 0, 'nothing queued: no pile');
-  assert.ok(n[0] < n[1] && n[1] < n[2] && n[2] < n[3] && n[3] === n[4], `the pile grows with the count, full at 15 ${n}`);
-  assert.equal(fruit(null), 0, 'no figure: no pile');
+test('the flowers on the scene\'s meadow are the tasks queued for the agents (opts.food)', () => {
+  const flowers = (food) => (S.scene(young(), AGENTS, { food }).svg.match(/<g class="flower"/g) || []).length;
+  assert.deepEqual([null, { total: 0 }, { total: 3 }, { total: 8 }, { total: 15 }, { total: 30 }].map(flowers), [0, 0, 3, 8, H.FOOD_FULL, H.FOOD_FULL]);
 });
 
 test('a bird flies down onto its crown node as its deadline nears, never near the ground (Hugh 2026-11-27)', () => {
@@ -290,12 +299,13 @@ test('a bird flies down onto its crown node as its deadline nears, never near th
     const sc = S.scene(st, AGENTS);
     const top = Math.min(0, sc.tree.y0, sc.arc.top - 1) - S.BIRD_ROOM;
     const k = G.treeScale(st), lowest = Math.max(...G.layout(st).birds.map((b) => sc.L.surface - S.SCALE * k * b.y));
-    const at = (days) => S.birds({ ...st, birds: st.birds.map((b) => ({ ...b, days })) }, sc.L, sc.L.gap.cx, top).find((b) => b.id === 'soon');
+    const sides = [sc.box.x0, sc.box.x1];
+    const at = (days) => S.birds({ ...st, birds: st.birds.map((b) => ({ ...b, days })) }, sc.L, sc.L.gap.cx, top, sides).find((b) => b.id === 'soon');
     const path = [45, 14, 3, 0].map(at);
     const dist = path.map((b) => Math.hypot(b.x - b.land.x, b.y - b.land.y));
     for (let i = 1; i < dist.length; i++) assert.ok(dist[i] < dist[i - 1], `closer each step ${dist}`);
     assert.ok(path.every((b) => b.y < b.land.y && b.y <= lowest && b.y < sc.L.surface - 6), 'above its node and the crown, never near the ground');
-    assert.ok(path.every((b) => b.y >= top - 1e-9 && b.x >= S.BIRD_EDGE - 1e-9 && b.x <= sc.L.width - S.BIRD_EDGE + 1e-9), 'inside the sky');
+    assert.ok(path.every((b) => b.y >= top - 1e-9 && b.x >= sides[0] + S.BIRD_EDGE - 1e-9 && b.x <= sides[1] - S.BIRD_EDGE + 1e-9), 'inside the sky');
     assert.ok(path[0].size === S.BIRD_SMALL && path[0].y < path[3].y, 'a far one is small and high');
     assert.ok(new Set(path.map((b) => `${b.land.x},${b.land.y}`)).size === 1, 'one node all the way');
   }
@@ -313,15 +323,15 @@ test('the sun peaks 5 m above the top of the tree, small or grown, its label cle
   }
 });
 
-test('a "!" over the anthill of a session idle with work, also over the night shade', () => {
+test('a "!" on the cluster of a session idle with work, drawn over the night shade too', () => {
   const agents = AGENTS.map((a) => (a.name === 'LOW-d' ? { ...a, state: 'stalled', idle_with_work: ['T-0001'] } : a));
   const sc = S.scene(young(), agents);
   const n = sc.L.hills.findIndex((h) => h.name === 'LOW-d');
   const bangs = [...sc.svg.matchAll(/<g class="idlebang" data-h="(\d+)"[^>]*><circle cx="([-\d.]+)" cy="([-\d.]+)"/g)];
   assert.equal(bangs.length, 1);
   assert.equal(+bangs[0][1], n);
-  const hl = sc.L.hills[n];
-  assert.ok(+bangs[0][3] < sc.L.surface - hl.mound.h && Math.abs(+bangs[0][2] - (hl.mound.x0 + hl.mound.w / 2)) < 1e-9, 'over its mound');
+  const hm = sc.L.hills[n].home;
+  assert.deepEqual([+bangs[0][2], +bangs[0][3]], [hm.x0 + hm.w, hm.y0], 'on its cluster\'s corner');
   assert.doesNotMatch(S.scene(young(), AGENTS).svg, /idlebang/, 'none without idle_with_work');
   const dark = S.scene(young(), agents, { usage: { pct: 95, held: true } });
   assert.ok(dark.svg.indexOf('nightshade') < dark.svg.indexOf('idlebang'), 'drawn over the night shade');

@@ -26,7 +26,7 @@
   // SUN.margin: from the view's sides (the height scale). Its peak is SUN.peakM metres above the tree's top (and at
   // least SUN.lift blocks above its ends).
   const SUN_PCT = 95;
-  const SUN = { per: 100, r: 2, ray: 1.3, font: 1.7, ground: 6, margin: 8, lift: 5, peakM: 5,
+  const SUN = { per: 100, r: 2, ray: 1.3, font: 1.7, ground: 6, margin: 8, lift: 14, peakM: 5,
     core: '#f7c948', edge: '#ee9a2e', ink: '#6b4a10' };
   // The 5-hour usage (status.json usage.limits "Session") is a cloud over the sun: beside it at 0%, sliding in from the
   // scene's middle to cover it at 100%, its percentage written in it; by day the sky turns overcast towards OVERCAST
@@ -34,7 +34,7 @@
   const CLOUD = { fill: '#ffffff', edge: '#9aa3ad', ink: '#3f4852', w: 3.2, h: 1.5 };
   const OVERCAST = '#8e96a3';
   const LAMP = { glass: '#fff1b8', base: '#8a8577', glow: '#ffd77a', reach: 34, drop: 6 };
-  const HOME_MAX = 120;         // how far above the meadow the default view rises at most, to hold the sun's arc
+  const HOME_MAX = 130;         // how far above the meadow the default view rises at most, to hold the sun's arc
   const HOME_SKY = 24;          // blocks of sky above the bough in the default view
   const GAP = 28;               // the least open meadow the tree stands in; it widens with the trunk (trunk + 24)
   const SMALL = 4;              // a tree shorter than this (blocks) gets a marker at its foot, and Whole tree frames it alone
