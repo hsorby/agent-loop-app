@@ -101,6 +101,17 @@ test('one sky, a grown tree behind the hive and a young one over the grass, the 
   assert.equal((sc.svg.match(/class="bee"/g) || []).length, 6 + 5 + 2 + 5);
 });
 
+test('the sky and the night shade reach above the tallest view: a phone held upright, zoomed out as far as it goes', () => {
+  for (const [st, usage] of [[young(), null], [young(), { pct: 96, held: true }], [grown(365), { pct: 96, held: true }]]) {
+    const sc = S.scene(st, AGENTS, { usage }), b = sc.box;
+    const top = b.y1 - 1.1 * 3 * Math.max(b.x1 - b.x0, (b.y1 - b.y0) / 3);       // the app's widest view, three times as tall as wide
+    const sky = /<rect x="[-\d.]+" y="([-\d.]+)" width="[\d.]+" height="([\d.]+)" fill="(#[0-9a-f]{6})"\/>/.exec(sc.svg);
+    assert.ok(+sky[1] <= top && Math.abs(+sky[1] + +sky[2] - sc.L.surface) < 0.02, `the sky from ${sky[1]} down to the meadow, the view from ${top}`);
+    assert.equal(sky[3], usage ? S.NIGHT.sky : '#f3f2ea');
+    if (usage) assert.ok(+/class="nightshade" x="[-\d.]+" y="([-\d.]+)"/.exec(sc.svg)[1] <= top, 'the shade as high');
+  }
+});
+
 test('the height scale stands at the scene\'s left edge, its labels to its right', () => {
   const sc = S.scene(grown(365), AGENTS);
   const m = /<g class="scale">.*?<text x="([-\d.]+)"[^>]*text-anchor="start"[^>]*>(\d+) m<\/text>/.exec(sc.svg);
