@@ -740,9 +740,9 @@ def check_issues(browser, base, loop_bin, tmp, vp, label, shots, failures):
     page.goto(base + '#/tree')
     page.wait_for_selector('svg .owl')
     box = page.evaluate("(() => { const o = document.querySelector('svg .owl').getBoundingClientRect();"
-                        " const hits = [...document.querySelectorAll('[data-k=hill], [data-k=food]')].map((h) => h.getBoundingClientRect().right);"
-                        " return {o: o.left, farm: Math.max(...hits)}; })()")
-    check(page, box['o'] >= box['farm'], f'Tree: the owl stands right of every cluster and the flowers ({box})', failures)
+                        " const hits = [...document.querySelectorAll('[data-k=cluster], [data-k=honey]')].map((h) => h.getBoundingClientRect().right);"
+                        " return {o: o.left, hive: Math.max(...hits)}; })()")
+    check(page, box['o'] >= box['hive'], f'Tree: the owl stands right of every cluster and the flowers ({box})', failures)
     page.locator('[data-k="owl"]').dispatch_event('click')
     page.wait_for_selector('.owlissues')
     info = page.locator('.owlissues').inner_text()
@@ -1718,7 +1718,7 @@ def run(loop_bin, graph, shots):
                 shutil.rmtree(repo / 'personal/write-old')
                 shutil.rmtree(repo / 'delete_requests')
 
-                # A young tree (one paper so far, Q-0036): a few centimetres tall beside the fruit pile. The default view shows
+                # A young tree (one paper so far, Q-0036): a few centimetres tall on the meadow. The default view shows
                 # a marker with its height over the trunk's foot; tapping it zooms onto the tree, its wood seen up close.
                 page.goto(base + '#/tree')
                 page.reload()
@@ -2198,16 +2198,16 @@ def run(loop_bin, graph, shots):
                 check(page, page.locator('.card', has_text=iid).locator('.imp').text_content() == 'low', 'Board: the item keeps its own importance label', failures)
                 # The hive beside the tree: #/hills opens the Tree tab, whose scene holds the hive.
                 page.goto(base + '#/hills')
-                page.wait_for_selector('.gview .farm .hits [data-k="hill"]')
+                page.wait_for_selector('.gview .hive .hits [data-k="cluster"]')
                 check(page, page.evaluate('location.hash') == '#/tree' and page.locator('.meta a.on').inner_text() == 'Tree'
                       and page.locator('.meta a', has_text='Hills').count() == 0, '#/hills opens the Tree tab; no Hills tab', failures)
-                F = '.gview .farm'
-                check(page, page.locator(f'{F} [data-k="hill"]').count() == 7, 'Hive: one cluster per agent, and one for an agent only in the messages', failures)
+                F = '.gview .hive'
+                check(page, page.locator(f'{F} [data-k="cluster"]').count() == 7, 'Hive: one cluster per agent, and one for an agent only in the messages', failures)
                 # Idle with work (a task to do, neither working nor blocked): a "!" on MED-y's cluster; tapped, its tasks and
                 # when the maintainer was told.
-                bang = page.evaluate("[...document.querySelectorAll('.gview .idlebang')].map((g) => +g.dataset.h)")
+                bang = page.evaluate("[...document.querySelectorAll('.gview .idlebang')].map((g) => +g.dataset.c)")
                 check(page, len(bang) == 1, f'Idle with work: one "!" on a cluster {bang}', failures)
-                page.locator(f'{F} .hits g[data-k="hill"][data-i="{bang[0]}"] rect').first.dispatch_event('click')
+                page.locator(f'{F} .hits g[data-k="cluster"][data-i="{bang[0]}"] rect').first.dispatch_event('click')
                 idle = page.locator('.hinfo .idlework').inner_text()
                 check(page, 'MED-y' in page.locator('.hinfo').inner_text() and 'T-0001 Write the methods section' in idle
                       and 'Maintenance alerted at' in idle, f'Idle with work: tapping it shows its tasks and the alert {idle!r}', failures)
@@ -2216,7 +2216,7 @@ def run(loop_bin, graph, shots):
                 # The flowers on the meadow are the tasks queued for the agents (status.json usage.food, from the ledger's
                 # task list), each in its session's colour; LOOP, tapped, names them per session and links to the Tasks tab;
                 # with none there are no flowers.
-                flowers = lambda: page.evaluate("""() => [...document.querySelectorAll('.gview .farm .flower')]
+                flowers = lambda: page.evaluate("""() => [...document.querySelectorAll('.gview .hive .flower')]
                     .map((g) => [g.dataset.for, g.lastElementChild.previousElementSibling.getAttribute('fill')])""")
                 def food_is(total, per):
                     stf = json.loads((repo / 'state/status.json').read_text())
@@ -2225,10 +2225,10 @@ def run(loop_bin, graph, shots):
                 def sky_at(age_s=0, **u):
                     (repo / 'state/usage.json').write_text(json.dumps({'resets': 'Nov 26, 7am (Pacific/Auckland)', 'at': int(time.time()) - age_s, **u}))
                     page.reload()
-                    page.wait_for_selector('.gview .farm .hits [data-k="hill"]')
+                    page.wait_for_selector('.gview .hive .hits [data-k="cluster"]')
                 food_is(5, {'HIGH-paper': 3, 'IMPLEMENT-app': 2})
                 sky_at(pct=26, held=False, override=False)
-                page.locator(f'{F} .hits g[data-k="hill"][data-i="0"] rect').last.dispatch_event('click')
+                page.locator(f'{F} .hits g[data-k="cluster"][data-i="0"] rect').last.dispatch_event('click')
                 lab = page.locator('.hinfo .ausage.food').inner_text()
                 check(page, lab.startswith('5 tasks queued for the agents (HIGH-paper 3, IMPLEMENT-app 2)')
                       and flowers() == [['HIGH-paper', '#e0482f']] * 3 + [['IMPLEMENT-app', '#3f8fe0']] * 2
@@ -2236,39 +2236,39 @@ def run(loop_bin, graph, shots):
                       f'Hive: a flower for each task queued, in its session\'s colour; LOOP links to the task list {lab!r} {flowers()}', failures)
                 # A tap on the flowers opens LOOP too.
                 page.keyboard.press('Escape')
-                page.locator(f'{F} .hits g[data-k="hill"][data-i="0"] rect').first.dispatch_event('click')
+                page.locator(f'{F} .hits g[data-k="cluster"][data-i="0"] rect').first.dispatch_event('click')
                 check(page, 'the queen (LOOP)' in page.locator('.hinfo').inner_text() and page.locator('.hinfo .ausage.food').count() == 1,
                       'Hive: tapping the flowers opens LOOP, the queen, with the queue', failures)
                 food_is(0, {})
                 sky_at(pct=26, held=False, override=False)
-                page.locator(f'{F} .hits g[data-k="hill"][data-i="0"] rect').last.dispatch_event('click')
+                page.locator(f'{F} .hits g[data-k="cluster"][data-i="0"] rect').last.dispatch_event('click')
                 lab = page.locator('.hinfo .ausage.food').inner_text()
                 check(page, flowers() == [] and lab.startswith('Nothing queued: give them something to do'), f'Hive: nothing queued, no flowers {lab!r}', failures)
                 # The maintainer (status.json usage.maintainer) is a guard bee under the cluster it works with;
                 # tapped, who it works with and why; when it moves, it walks there across the comb.
-                def beetle_at(at):
+                def guard_at(at):
                     stf = json.loads((repo / 'state/status.json').read_text())
                     stf['usage']['maintainer'] = {'name': 'maintenance', 'at': at, 'why': 'restarting it',
                                                   'since': dt.datetime.now(dt.timezone.utc).isoformat(), 'source': 'said'}
                     (repo / 'state/status.json').write_text(json.dumps(stf))
-                beetle_at('MED-y')
+                guard_at('MED-y')
                 sky_at(pct=26, held=False, override=False)
-                bx = page.evaluate("+document.querySelector('.gview .beetle').dataset.x")
-                page.locator(f'{F} .hits [data-k="beetle"]').dispatch_event('click')
+                bx = page.evaluate("+document.querySelector('.gview .guard').dataset.x")
+                page.locator(f'{F} .hits [data-k="guard"]').dispatch_event('click')
                 bi = page.locator('.hinfo').inner_text()
-                check(page, page.locator('.gview .beetle').count() == 1 and 'Working with MED-y: restarting it' in bi and 'it said so' in bi
+                check(page, page.locator('.gview .guard').count() == 1 and 'Working with MED-y: restarting it' in bi and 'it said so' in bi
                       and 'the maintainer, a guard bee' in bi, f'Guard bee: under the cluster it works with; tapped, who and why {bi!r}', failures)
                 page.keyboard.press('Escape')
-                beetle_at('HIGH-paper')
+                guard_at('HIGH-paper')
                 sky_at(pct=26, held=False, override=False)
-                walk = page.evaluate("""() => { const g = document.querySelector('.gview .beetle');
+                walk = page.evaluate("""() => { const g = document.querySelector('.gview .guard');
                   return [g.dataset.at, +g.dataset.x, g.style.transition, g.style.transform]; }""")
                 check(page, walk[0] == 'HIGH-paper' and walk[1] != bx and 'transform' in walk[2] and float(walk[3][10:].split('px')[0]) == walk[1],
                       f'Guard bee: it walks from MED-y to its new cluster {walk}', failures)
                 if shots:
-                    page.screenshot(path=f'{shots}/{label}-beetle.png')
+                    page.screenshot(path=f'{shots}/{label}-guard.png')
                 sky_at(pct=26, held=False, override=False)
-                walk = page.evaluate("() => document.querySelector('.gview .beetle').style.transition")
+                walk = page.evaluate("() => document.querySelector('.gview .guard').style.transition")
                 check(page, walk == '', f'Guard bee: no walk while it stays put {walk!r}', failures)
                 # GOD (named GOD or god-...) is a badger with a notepad at the meadow's left edge, not a cluster; tapped, its
                 # latest profile and its open questions (items from GOD in index.json).
@@ -2282,8 +2282,8 @@ def run(loop_bin, graph, shots):
                 sky_at(pct=26, held=False, override=False)
                 page.locator(f'{F} .hits [data-k="badger"]').dispatch_event('click')
                 gi = page.locator('.hinfo').inner_text()
-                hills = page.evaluate("() => [...document.querySelectorAll('.gview .farm text')].map((t) => t.textContent)")
-                check(page, page.locator('.gview .badger').count() == 1 and not any('god-agent' in h for h in hills)
+                clusters = page.evaluate("() => [...document.querySelectorAll('.gview .hive text')].map((t) => t.textContent)")
+                check(page, page.locator('.gview .badger').count() == 1 and not any('god-agent' in h for h in clusters)
                       and re.search(rf'Latest profile:\s*{pc}', gi) and re.search(rf'Open questions:\s*{pq}', gi)
                       and page.locator(f'.hinfo a[href="#/item/{pc}"]').count() == 1,
                       f'Badger: GOD at the left edge, no cluster; tapped, its profile and open questions {gi!r}', failures)
@@ -2358,24 +2358,24 @@ def run(loop_bin, graph, shots):
                 page.reload()
                 page.wait_for_selector('.gview svg.scene.night .zz')
                 night = page.evaluate("""async () => {
-                  const hills = [...document.querySelectorAll('.gview .farm .hits g[data-k="hill"]')].length;
-                  const zz = [...document.querySelectorAll('.gview .zz')].map((g) => +g.dataset.h);
-                  const pose = () => Object.fromEntries([...document.querySelectorAll('.gview .ant[data-h]')]
-                    .map((g) => [`${g.dataset.h}.${g.dataset.a}`, g.getAttribute('transform')]));
+                  const clusters = [...document.querySelectorAll('.gview .hive .hits g[data-k="cluster"]')].length;
+                  const zz = [...document.querySelectorAll('.gview .zz')].map((g) => +g.dataset.c);
+                  const pose = () => Object.fromEntries([...document.querySelectorAll('.gview .bee[data-c]')]
+                    .map((g) => [`${g.dataset.c}.${g.dataset.a}`, g.getAttribute('transform')]));
                   const a = pose();
                   await new Promise((r) => setTimeout(r, 400));
                   const b = pose();
                   const moved = [...new Set(Object.keys(a).filter((k) => a[k] !== b[k]).map((k) => +k.split('.')[0]))];
-                  const ants = [...new Set(Object.keys(a).map((k) => +k.split('.')[0]))];
-                  return { hills, zz, moved, ants, legend: [...document.querySelectorAll('.hlegend span')].some((x) => x.textContent.startsWith('Night')) };
+                  const bees = [...new Set(Object.keys(a).map((k) => +k.split('.')[0]))];
+                  return { clusters, zz, moved, bees, legend: [...document.querySelectorAll('.hlegend span')].some((x) => x.textContent.startsWith('Night')) };
                 }""")
-                awake = [i for i in range(night['hills']) if i not in night['zz']]
-                check(page, len(awake) == 1 and night['moved'] == awake and len(night['ants']) > 1 and night['legend'],
+                awake = [i for i in range(night['clusters']) if i not in night['zz']]
+                check(page, len(awake) == 1 and night['moved'] == awake and len(night['bees']) > 1 and night['legend'],
                       f'Night: z\'s from every cluster but the woken one, whose bees alone move {night}', failures)
-                page.locator(f'.gview .farm .hits g[data-k="hill"][data-i="{awake[0]}"] rect').last.dispatch_event('click')
+                page.locator(f'.gview .hive .hits g[data-k="cluster"][data-i="{awake[0]}"] rect').last.dispatch_event('click')
                 txt = page.locator('.hinfo').inner_text()
                 check(page, 'HIGH-paper' in txt and 'Awake: woken by an urgent message' in txt, f'Night: the woken cluster is HIGH-paper, awake {txt[:120]!r}', failures)
-                page.locator(f'.gview .farm .hits g[data-k="hill"][data-i="{night["zz"][-1]}"] rect').last.dispatch_event('click')
+                page.locator(f'.gview .hive .hits g[data-k="cluster"][data-i="{night["zz"][-1]}"] rect').last.dispatch_event('click')
                 check(page, 'Asleep: the usage hold is on' in page.locator('.hinfo').inner_text(), 'Night: an asleep cluster says so', failures)
                 if shots:
                     page.screenshot(path=f'{shots}/{label}-night.png')
@@ -2388,8 +2388,8 @@ def run(loop_bin, graph, shots):
                 check(page, page.locator('#held').is_hidden() and page.locator('input.urgent').count() == 0,
                       'Held: no banner and no Urgent tick when not held', failures)
                 page.goto(base + '#/tree')
-                page.wait_for_selector('.gview .farm .hits [data-k="hill"]')
-                check(page, page.locator('.gview svg.scene.night, .gview .zz, .gview .ant[data-still]').count() == 0,
+                page.wait_for_selector('.gview .hive .hits [data-k="cluster"]')
+                check(page, page.locator('.gview svg.scene.night, .gview .zz, .gview .bee[data-still]').count() == 0,
                       'Day again once the hold lifts: no night, no z\'s, no still bees', failures)
                 sky_at(age_s=3 * 3600, pct=50, held=False)
                 page.locator('.gview .hits [data-k="sky"]').dispatch_event('click')
@@ -2400,11 +2400,11 @@ def run(loop_bin, graph, shots):
                     page.screenshot(path=f'{shots}/{label}-sun.png')
                 (repo / 'state/usage.json').unlink()
                 page.reload()
-                page.wait_for_selector('.gview .farm .hits [data-k="hill"]')
+                page.wait_for_selector('.gview .hive .hits [data-k="cluster"]')
                 # It opens on the hive: every cluster, trail and flower inside the view, the view inside the screen.
                 out = page.evaluate("""() => { scrollTo(0, 0);
                     const v = document.querySelector('.gview').getBoundingClientRect();
-                    const bad = [...document.querySelectorAll('.gview .farm [data-k]')].map((n) => {
+                    const bad = [...document.querySelectorAll('.gview .hive [data-k]')].map((n) => {
                       const r = n.getBoundingClientRect();
                       return [n.dataset.k, n.dataset.i, Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)];
                     }).filter(([, , l, t, r, b]) => l < v.left - 1 || t < v.top - 1 || r > v.right + 1 || b > v.bottom + 1);
@@ -2417,8 +2417,8 @@ def run(loop_bin, graph, shots):
                 # and over the meadow, where the flowers are.
                 lay = page.evaluate(f"""() => {{
                     const box = (n) => {{ const r = n.getBoundingClientRect(); return {{ l: r.left, r: r.right, t: r.top, b: r.bottom }}; }};
-                    const hills = [...document.querySelectorAll('{F} .hits g[data-k="hill"]')].map((g) => box(g.lastElementChild));
-                    return {{ queen: hills[0], others: hills.slice(1), comb: box(document.querySelector('{F} .comb')),
+                    const clusters = [...document.querySelectorAll('{F} .hits g[data-k="cluster"]')].map((g) => box(g.lastElementChild));
+                    return {{ queen: clusters[0], others: clusters.slice(1), comb: box(document.querySelector('{F} .comb')),
                       flowers: [...document.querySelectorAll('{F} .flower')].map(box), queens: document.querySelectorAll('{F} .queen').length }}; }}""")
                 q, comb = lay['queen'], lay['comb']
                 check(page, lay['queens'] == 1 and any(o['r'] < q['l'] for o in lay['others']) and any(o['l'] > q['r'] for o in lay['others'])
@@ -2431,7 +2431,7 @@ def run(loop_bin, graph, shots):
                 foot = page.evaluate("""() => {
                     const segs = [...document.querySelectorAll('.gview .tree .hits [data-k="branch"], .gview .tree .hits [data-k="seg"]')].map((n) => n.getBoundingClientRect());
                     const low = segs.reduce((a, r) => (r.bottom > a.bottom ? r : a));
-                    const fl = [...document.querySelectorAll('.gview .farm .flower')].map((n) => n.getBoundingClientRect().bottom);
+                    const fl = [...document.querySelectorAll('.gview .hive .flower')].map((n) => n.getBoundingClientRect().bottom);
                     return { x: (low.left + low.right) / 2, y: low.bottom, ground: Math.max(...fl) }; }""")
                 check(page, foot['x'] > comb['r'] + 0.05 * (comb['r'] - comb['l']) and abs(foot['y'] - foot['ground']) < 0.02 * (comb['b'] - comb['t']) + 1,
                       f'Scene: the trunk stands on the meadow, right of the comb {foot} {comb}', failures)
@@ -2439,15 +2439,15 @@ def run(loop_bin, graph, shots):
                 roles = {r: c for r, c in glows}
                 check(page, roles.get('high') == '#e0482f' and roles.get('implement') == '#3f8fe0' and roles.get('low') == '#5fb04a' and 'med' not in roles,
                       f'Hive: cells lit in the role colour, none when stalled {roles}', failures)
-                widths = page.evaluate(f"Object.fromEntries([...document.querySelectorAll('{F} .hits g[data-k=hill]')].map((g) => [g.dataset.i, g.lastElementChild.getBoundingClientRect().width]))")
+                widths = page.evaluate(f"Object.fromEntries([...document.querySelectorAll('{F} .hits g[data-k=cluster]')].map((g) => [g.dataset.i, g.lastElementChild.getBoundingClientRect().width]))")
                 names = page.evaluate(f"[...document.querySelectorAll('{F} text')].map((t) => t.textContent)")
                 wd = {names[int(i)]: w for i, w in widths.items()}
                 check(page, wd['HIGH-paper'] > wd['IMPLEMENT-app'] > wd['HIGH-session-a'] > wd['LOW-x'] > wd['MED-y'],
                       f'Hive: clusters sized by tokens since the weekly reset {wd}', failures)
                 # Hover (tap on a phone) a cluster for its usage, the honey in it for its focus.
                 hp = names.index('HIGH-paper')
-                home = page.locator(f'{F} .hits g[data-k="hill"][data-i="{hp}"] rect').last
-                food = page.locator(f'{F} .hits [data-k="food"][data-i="{hp}"]')
+                home = page.locator(f'{F} .hits g[data-k="cluster"][data-i="{hp}"] rect').last
+                food = page.locator(f'{F} .hits [data-k="honey"][data-i="{hp}"]')
                 if label == 'computer':
                     home.hover(position={'x': 2, 'y': 2}, force=True)
                 else:
@@ -2466,9 +2466,9 @@ def run(loop_bin, graph, shots):
                     page.locator('.hinfo').scroll_into_view_if_needed()
                     page.screenshot(path=f'{shots}/{label}-scene-focus.png')
                     page.evaluate('scrollTo(0, 0)')
-                n_ants = page.locator(f'{F} .ant[data-h]').count()
+                n_ants = page.locator(f'{F} .bee[data-c]').count()
                 check(page, n_ants == 6 + 5 + 2 + 5, f'Hive: bees for the working sessions only ({n_ants})', failures)   # LOOP, HIGH, LOW, IMPLEMENT (large)
-                check(page, page.locator(f'{F} [data-k="path"]').count() == 3 and page.locator(f'{F} .ant[data-p]').count() == 3 + 1 + 1
+                check(page, page.locator(f'{F} [data-k="path"]').count() == 3 and page.locator(f'{F} .bee[data-p]').count() == 3 + 1 + 1
                       and page.locator(f'{F} .trail').count() == 3,
                       'Hive: a trail per pair that messaged, bees walking them', failures)
                 page.locator(f'{F} [data-k="path"][data-i="0"]').dispatch_event('click')
@@ -2490,7 +2490,7 @@ def run(loop_bin, graph, shots):
                 # with Status by the agent's name). Zoom, pan and redraws keep it open with the text; send reaches that agent.
                 ha = names.index('HIGH-session-a')
                 ha_job = next(a['job'] for a in json.loads((repo / 'state/status.json').read_text())['agents'] if a['name'] == 'HIGH-session-a')
-                page.locator(f'{F} .hits g[data-k="hill"][data-i="{ha}"] rect').last.dispatch_event('click')
+                page.locator(f'{F} .hits g[data-k="cluster"][data-i="{ha}"] rect').last.dispatch_event('click')
                 mb = page.locator('.hinfo details.amsg[data-agent="HIGH-session-a"]')
                 check(page, mb.count() == 1 and mb.get_attribute('open') is not None and 'Message HIGH-session-a' in mb.inner_text(),
                       'Hive: tapping a cluster opens a message box for that agent', failures)
@@ -2531,9 +2531,9 @@ def run(loop_bin, graph, shots):
                 check(page, looks['HIGH-session-a'][:3] == ['blocked', 1, 1] and looks['MED-y'] == ['quiet', 0, 0, '#3d3a36']
                       and all(looks[n][:3] == ['working', 0, 0] and looks[n][3] != '#3d3a36' for n in ('LOOP', 'HIGH-paper', 'LOW-x', 'IMPLEMENT-app')),
                       f'Hive: blocked is capped with its bee sealed in, stalled is dark, working is neither {looks}', failures)
-                t0 = page.locator(f'{F} .ant').first.get_attribute('transform')
+                t0 = page.locator(f'{F} .bee').first.get_attribute('transform')
                 page.wait_for_timeout(400)
-                check(page, page.locator(f'{F} .ant').first.get_attribute('transform') != t0, 'Hive: the bees move', failures)
+                check(page, page.locator(f'{F} .bee').first.get_attribute('transform') != t0, 'Hive: the bees move', failures)
                 # Zoom and pan. The page itself never zooms: the view takes Ctrl+wheel (a trackpad pinch) and two fingers.
                 box = page.locator('.gview').bounding_box()
                 wheel = lambda x, y: page.evaluate(f"""() => {{ const v = document.querySelector('.gview');
@@ -2588,7 +2588,7 @@ def run(loop_bin, graph, shots):
                 page.locator('.gzoom button', has_text='Reset').click()
                 check(page, all(abs(a - b) < 0.05 for a, b in zip(vb(), vh)), f'Scene: Reset goes back to the hive {vb()}', failures)
                 blocked = page.evaluate(f"[...document.querySelectorAll('{F} text')].findIndex((t) => t.textContent.startsWith('HIGH-session'))")
-                page.locator(f'{F} [data-k="hill"][data-i="{blocked}"]').dispatch_event('click')
+                page.locator(f'{F} [data-k="cluster"][data-i="{blocked}"]').dispatch_event('click')
                 info = page.locator('.hinfo').inner_text()
                 check(page, 'HIGH-session-a' in info and 'blocked' in info and 'Waiting on' in info, f'Hive: tap a blocked cluster {info!r}', failures)
                 check(page, narrow(), 'Scene: no sideways scroll', failures)

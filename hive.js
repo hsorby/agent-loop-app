@@ -1,6 +1,6 @@
 // The hive: every agent in state/status.json drawn as a comb of honey bees hanging from a bough, over a meadow.
 // A pure function of the agents (no clock, no network): the same agents give the same hive on every device.
-// Loaded in the browser (window.LoopHills) and by Node (tests).
+// Loaded in the browser (window.LoopHive) and by Node (tests).
 //
 // LOOP is the queen, in her chamber in the middle of the comb. Every other session is a cluster of cells on the comb,
 // its name under it. A cluster's shape, contents and lit cells come from its name, so each looks different; its size is
@@ -17,7 +17,7 @@
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.LoopHills = api;
+  else root.LoopHive = api;
 }(typeof self !== 'undefined' ? self : this, () => {
   'use strict';
 
@@ -41,7 +41,7 @@
 
   // How many bees a session has by priority: its foragers while it works (the queen's are her court), and the size of
   // the bee sealed in while it is blocked.
-  const ANTS = { queen: 6, large: 5, medium: 4, small: 2 };
+  const BEES = { queen: 6, large: 5, medium: 4, small: 2 };
   const SEALED = { queen: 1, large: 2, medium: 1.6, small: 1.3 };
   const SIZE_ORDER = ['queen', 'large', 'medium', 'small'];
   const MOOD_ORDER = ['blocked', 'working', 'quiet'];
@@ -122,9 +122,9 @@
   const NO_TOKENS_W = 9;    // the width of a cluster whose session has no token figures
   const SKY = 8;            // sky above the comb in the hive's own drawing (the bough is in it)
   const BOUGH = 4;          // the bough's thickness: one of the tree's own blocks (growth.js CELL)
-  const FOOD = 20;          // the queen's column in the middle of the comb
+  const MIDDLE = 20;          // the queen's column in the middle of the comb
   const COURT = [12, 8];    // the queen's chamber
-  const PATCH = 45;         // the flower patch's width on the meadow: FOOD_FULL flowers, 3 blocks each
+  const PATCH = 45;         // the flower patch's width on the meadow: FLOWERS_FULL flowers, 3 blocks each
   const MARGIN = 6;         // from the outermost columns to the drawing's sides: comb, then the bough's tip
   const HOME_TOP = 5;       // comb between the bough and the upper clusters
   const TIER = 18;          // from the upper clusters to the lower ones (a cluster and its name)
@@ -170,23 +170,20 @@
   }
 
   // The flowers on the meadow are the tasks queued for the agents (opts.food = status.json usage.food:
-  // {total, per_session}, the ledger's tasks todo or doing): one each, up to FOOD_FULL, and none with nothing queued
+  // {total, per_session}, the ledger's tasks todo or doing): one each, up to FLOWERS_FULL, and none with nothing queued
   // (or no figure). A flower is {x (its stem's block), stem (its height), for (the session it is queued for, or null),
   // role}; one session's flowers stand together, in its role's colour.
-  const FOOD_FULL = 15;
-  function foodSize(food) {
-    return food ? Math.max(0, Math.min(1, (food.total || 0) / FOOD_FULL)) : 0;
-  }
+  const FLOWERS_FULL = 15;
   function flowersOf(food, patch, roleFor) {
-    const n = Math.round(foodSize(food) * FOOD_FULL);
+    const n = Math.max(0, Math.min(FLOWERS_FULL, Math.round((food || {}).total || 0)));
     if (!n) return [];
     const owners = Object.entries(food.per_session || {}).sort(([a], [b]) => a.localeCompare(b))
       .flatMap(([name, k]) => Array(Math.max(0, Math.round(k) || 0)).fill(name));
-    const mid = (FOOD_FULL - 1) / 2;                         // the patch fills from its middle outwards
-    const slots = [...Array(FOOD_FULL).keys()].sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid) || a - b).slice(0, n).sort((a, b) => a - b);
+    const mid = (FLOWERS_FULL - 1) / 2;                         // the patch fills from its middle outwards
+    const slots = [...Array(FLOWERS_FULL).keys()].sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid) || a - b).slice(0, n).sort((a, b) => a - b);
     return slots.map((s, k) => {
       const who = owners.length > n ? owners[Math.floor((k + 0.5) * owners.length / n)] : owners[k] || null;
-      return { x: Math.floor(patch.x0 + (s + 0.5) * patch.w / FOOD_FULL), stem: 1 + hash('stem', s) % 3, for: who, role: who ? roleFor(who) : null };
+      return { x: Math.floor(patch.x0 + (s + 0.5) * patch.w / FLOWERS_FULL), stem: 1 + hash('stem', s) % 3, for: who, role: who ? roleFor(who) : null };
     });
   }
 
@@ -199,27 +196,27 @@
     });
   }
 
-  // agents (status.json agents[]) -> {width, height, roof, bough, foot, surface, gallery, comb, food, flowers, hills,
+  // agents (status.json agents[]) -> {width, height, roof, bough, foot, surface, gallery, comb, patch, flowers, clusters,
   // paths}, in blocks, y down: the bough's top is at roof and its underside at bough, where the comb ({x0, y0, x1, y1})
-  // hangs down to foot; the meadow's surface is below it, with the flower patch `food` ({cx, x0, w}) under the comb's
-  // middle. hills[0] is LOOP (the queen; kind: 'food') when it is in the status, in her chamber (home) in the middle
-  // of the comb; each other hill (kind: 'home') has its agent, role, size, mood, design, x (its column), tier, home
+  // hangs down to foot; the meadow's surface is below it, with the flower patch ({cx, x0, w}) under the comb's
+  // middle. clusters[0] is LOOP (the queen; kind: 'queen') when it is in the status, in her chamber (home) in the middle
+  // of the comb; each other cluster (kind: 'home') has its agent, role, size, mood, design, x (its column), tier, home
   // {cx, cy, w, h, x0, y0} (its cluster's box), cells (the cluster's cells), lights (the cells lit in its role's
-  // colour), store and food (its honey cells and their box), shaft (the polyline from under the bough down to the
-  // cluster), rock (capped: blocked), ants (its bees), trail (the polyline they fly, out to the meadow and back) and
+  // colour), store and honey (its honey cells and their box), climb (the polyline from under the bough down to the
+  // cluster), capped (capped: blocked), bees (its bees), trail (the polyline they fly, out to the meadow and back) and
   // speed. Columns go right and left of the queen in turn, by priority, then blocked before working before quiet,
   // then by name; neighbouring clusters hang at alternating depths. opts.messages: state/messages.json ({messages:
   // [{at, from, to}], pairs: [{a, b, count, last}]}); agents named there but missing from the status are drawn as
   // stalled clusters (ghost: true). opts.fit is accepted for the app and does not change the layout. opts.night
-  // ({woken: [names]}, while the usage hold is on): every hill is asleep (hl.asleep) except a woken one whose session
+  // ({woken: [names]}, while the usage hold is on): every cluster is asleep (cl.asleep) except a woken one whose session
   // is working.
   // A cluster's size is the session's tokens since the weekly reset (agent.week_tokens.total): its width runs from
   // HOME_W[0] to HOME_W[1] with the square root of its share of the largest session's tokens, so its area follows
-  // the tokens and a small session stays visible. Without token figures it is NO_TOKENS_W wide. hl.tokens: its tokens.
+  // the tokens and a small session stays visible. Without token figures it is NO_TOKENS_W wide. cl.tokens: its tokens.
   // opts.gap: blocks of open meadow to the comb's right, where the app's tree stands (L.gap: {x0, x1, cx}).
   // opts.maintainer (status.json usage.maintainer: {name, at, why, since, source}): the maintainer is no cluster, and
-  // its trails are not drawn; L.beetle is its guard bee under the cluster of session `at` (under the queen's chamber
-  // when `at` is LOOP or not in the hive): {x, y, k (its scale), hill (an index in hills, or -1), agent (its status
+  // its trails are not drawn; L.guard is its guard bee under the cluster of session `at` (under the queen's chamber
+  // when `at` is LOOP or not in the hive): {x, y, k (its scale), cluster (an index in clusters, or -1), agent (its status
   // row, or {name}), at, why, since, source}.
   // GOD (isGod) is no cluster either, and its trails are not drawn: the meadow gains BADGER_ROOM * k blocks at its left
   // edge and L.badger is its badger there, on the surface: {x, y, k, agent (its status row)}.
@@ -243,15 +240,15 @@
     }
     const list = all.map((agent) => {
       const size = sizeOf(agent), mood = moodOf(agent), role = roleOf(agent);
-      return { name: agent.name, agent, size, role, mood, kind: role === 'loop' ? 'food' : 'home', design: design(agent.name),
-        ants: mood === 'working' ? ANTS[size] : 0, rock: mood === 'blocked',
+      return { name: agent.name, agent, size, role, mood, kind: role === 'loop' ? 'queen' : 'home', design: design(agent.name),
+        bees: mood === 'working' ? BEES[size] : 0, capped: mood === 'blocked',
         asleep: !!opts.night && !(mood === 'working' && woken.has(agent.name)) };
     }).sort((a, b) => SIZE_ORDER.indexOf(a.size) - SIZE_ORDER.indexOf(b.size)
       || ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || MOOD_ORDER.indexOf(a.mood) - MOOD_ORDER.indexOf(b.mood) || a.name.localeCompare(b.name));
     const homes = list.filter((h) => h.kind === 'home');
     const right = Math.ceil(homes.length / 2), left = homes.length - right;
     const gap = Math.max(0, Math.round(opts.gap || 0));
-    const base = Math.max(48, FOOD + 2 * Math.max(right, left, 1) * COL + 2 * MARGIN);
+    const base = Math.max(48, MIDDLE + 2 * Math.max(right, left, 1) * COL + 2 * MARGIN);
     const bk = Math.max(1, (base + gap) / 100);                // the badger's scale, as the guard's
     const pad = god ? Math.ceil(BADGER_ROOM * bk) : 0;        // the badger's strip at the left edge
     const opad = owl ? Math.ceil(OWL_ROOM * bk) : 0;        // the owl's strip at the right edge
@@ -259,35 +256,35 @@
     const fx = pad + base / 2, bough = SKY, top0 = bough + HOME_TOP;
     const gallery = top0 + TIER + HOME_H + LABEL + 3;
     const foot = gallery + GALLERY + 2, surface = foot + AIR, height = surface + SOIL;
-    const tok = (hl) => Number(((hl.agent || {}).week_tokens || {}).total);
+    const tok = (cl) => Number(((cl.agent || {}).week_tokens || {}).total);
     const most = Math.max(0, ...homes.map(tok).filter(Number.isFinite));
-    const food = { cx: fx, x0: fx - PATCH / 2, w: PATCH };
+    const patch = { cx: fx, x0: fx - PATCH / 2, w: PATCH };
     const by = new Map(list.map((h) => [h.name, h]));
-    const flowers = flowersOf(opts.food, food, (n) => (by.has(n) ? by.get(n).role : roleOf({ name: n })));
-    for (const hl of list.filter((h) => h.kind === 'food')) {
+    const flowers = flowersOf(opts.food, patch, (n) => (by.has(n) ? by.get(n).role : roleOf({ name: n })));
+    for (const cl of list.filter((h) => h.kind === 'queen')) {
       const [w, h] = COURT, y0 = top0 + (TIER + HOME_H - h) / 2;
       const home = { cx: fx, cy: y0 + h / 2, w, h, x0: fx - w / 2, y0 };
       // Her court walks a ring round her.
       const ring = Array.from({ length: 13 }, (_, k) => ({ x: fx + Math.cos(k * Math.PI / 6) * (w / 2 - 1.4), y: home.cy + Math.sin(k * Math.PI / 6) * (h / 2 - 1.4) }));
-      Object.assign(hl, { x: fx, home, cells: clusterOf(home, 'oval', 1, bough), store: [], lights: [], shaft: [], food: null, trail: ring });
+      Object.assign(cl, { x: fx, home, cells: clusterOf(home, 'oval', 1, bough), store: [], lights: [], climb: [], honey: null, trail: ring });
     }
-    homes.forEach((hl, i) => {
+    homes.forEach((cl, i) => {
       const side = i % 2 ? -1 : 1, k = Math.floor(i / 2);
-      const x = Math.round(fx + side * (FOOD / 2 + COL / 2 + k * COL));
+      const x = Math.round(fx + side * (MIDDLE / 2 + COL / 2 + k * COL));
       const tier = k % 2;
-      const d = hl.design;
-      const t = tok(hl);
-      hl.tokens = Number.isFinite(t) ? t : null;
-      let w = most > 0 && hl.tokens != null ? Math.round(HOME_W[0] + (HOME_W[1] - HOME_W[0]) * Math.sqrt(Math.max(0, hl.tokens) / most))
+      const d = cl.design;
+      const t = tok(cl);
+      cl.tokens = Number.isFinite(t) ? t : null;
+      let w = most > 0 && cl.tokens != null ? Math.round(HOME_W[0] + (HOME_W[1] - HOME_W[0]) * Math.sqrt(Math.max(0, cl.tokens) / most))
         : NO_TOKENS_W;
       w = Math.max(HOME_W[0], Math.min(HOME_W[1], w));            // width follows the tokens alone; the shape varies
       const h = Math.max(5, Math.min(HOME_H, Math.round(w * 0.6) + d.dh + (d.shape === 'tall' ? 1 : 0)));
       const y0 = top0 + tier * TIER + (HOME_H - h);                // clusters of one tier share their foot
       const home = { cx: x, cy: y0 + h / 2, w, h, x0: x - w / 2, y0 };
-      const shaft = [{ x, y: bough + 1.5 }];
+      const climb = [{ x, y: bough + 1.5 }];
       const depth = y0 - 0.5 - bough;
-      d.wiggle.forEach((wg, j) => shaft.push({ x: x + 0.8 * wg, y: bough + 1.5 + depth * (j + 1) / 4 }));
-      shaft.push({ x, y: y0 + 1 });
+      d.wiggle.forEach((wg, j) => climb.push({ x: x + 0.8 * wg, y: bough + 1.5 + depth * (j + 1) / 4 }));
+      climb.push({ x, y: y0 + 1 });
       const cells = clusterOf(home, d.shape, d.lean, bough);
       const low = Math.max(...cells.map((c) => c.j));
       const store = cells.filter((c) => c.j === low).sort((a, b) => d.lean * (b.x - a.x)).slice(0, Math.max(1, Math.min(3, Math.round(w / 5))));
@@ -297,23 +294,23 @@
       const lights = Array.from({ length: nl }, (_, j) => upper[Math.floor((j + 0.5) * upper.length / nl)]);
       const sx = store.map((c) => c.x);
       // Its bees fly to the flowers queued for it, else to a spot of their own in the patch.
-      const mine = flowers.filter((fl) => fl.for === hl.name), fl = mine[Math.floor(mine.length / 2)];
-      const to = fl ? { x: fl.x + 0.5, y: surface - fl.stem - 3.5 } : { x: food.x0 + 2 + hash('forage', hl.name) % (PATCH - 4), y: surface - 3 };
-      Object.assign(hl, { x, tier, home, shaft, cells, store, lights,
-        food: { x0: Math.min(...sx) - CW / 2, y0: store[0].y - R, w: Math.max(...sx) - Math.min(...sx) + CW, h: 2 * R },
-        trail: flight({ x, y: home.cy }, to, foot + 3, hl.name), speed: FLY });
+      const mine = flowers.filter((fl) => fl.for === cl.name), fl = mine[Math.floor(mine.length / 2)];
+      const to = fl ? { x: fl.x + 0.5, y: surface - fl.stem - 3.5 } : { x: patch.x0 + 2 + hash('forage', cl.name) % (PATCH - 4), y: surface - 3 };
+      Object.assign(cl, { x, tier, home, climb, cells, store, lights,
+        honey: { x0: Math.min(...sx) - CW / 2, y0: store[0].y - R, w: Math.max(...sx) - Math.min(...sx) + CW, h: 2 * R },
+        trail: flight({ x, y: home.cy }, to, foot + 3, cl.name), speed: FLY });
     });
-    const L = { width, height, roof: bough - BOUGH, bough, foot, surface, gallery, food, flowers, hills: list, pad, opad,
+    const L = { width, height, roof: bough - BOUGH, bough, foot, surface, gallery, patch, flowers, clusters: list, pad, opad,
       comb: { x0: pad + 2, y0: bough, x1: pad + base - 2, y1: foot },
       gap: gap ? { x0: pad + base, x1: pad + base + gap, cx: pad + base + gap / 2 } : null };
     L.paths = pathsOf(L, opts.messages);
     if (mt) {
       const n = list.findIndex((h) => h.kind === 'home' && h.name === mt.at);
-      const hill = n >= 0 ? n : list.findIndex((h) => h.kind === 'food');
+      const cluster = n >= 0 ? n : list.findIndex((h) => h.kind === 'queen');
       const k = Math.max(1, width / 100);                  // it grows with the hive, so it reads on a phone (as the "!" does)
-      const hm = hill >= 0 ? list[hill].home : { cx: fx, y0: top0 + TIER, h: 0 };
+      const hm = cluster >= 0 ? list[cluster].home : { cx: fx, y0: top0 + TIER, h: 0 };
       // Under the cluster's name; in a hive so wide that the guard has outgrown that room, at the comb's foot.
-      L.beetle = { x: hm.cx, y: Math.min(hm.y0 + hm.h + LABEL + 0.6 + 2.4 * k, foot - 0.5 - 0.9 * k), k, hill,
+      L.guard = { x: hm.cx, y: Math.min(hm.y0 + hm.h + LABEL + 0.6 + 2.4 * k, foot - 0.5 - 0.9 * k), k, cluster,
         agent: (agents || []).find((a) => a && a.name === mt.name) || { name: mt.name },
         at: mt.at || null, why: mt.why || null, since: mt.since || null, source: mt.source || null };
     }
@@ -326,49 +323,49 @@
 
   // A walked trail's width in blocks for n messages: 1 for one, growing as sqrt, at most 3.
   const pathWidth = (n) => Math.min(3, 1 + 0.5 * Math.sqrt(Math.max(0, n - 1)));
-  const MAX_PATH_ANTS = 8;
+  const MAX_PATH_BEES = 8;
 
   // One path per pair that messaged, from a to b. Between two clusters: down from one cluster's foot to the gallery
   // below every cluster, along it, and up into the other's foot; so a trail never crosses a third cluster. Each pair
-  // keeps its own row in the gallery. With LOOP: up the session's own shaft, along under the bough and down into the
+  // keeps its own row in the gallery. With LOOP: up the session's own climb, along under the bough and down into the
   // queen's chamber.
   function pathsOf(L, messages) {
-    const by = new Map(L.hills.map((h) => [h.name, h]));
+    const by = new Map(L.clusters.map((h) => [h.name, h]));
     const msgs = (messages || {}).messages || [];
     const floor = (h) => h.home.y0 + h.home.h - 1.5;
     return ((messages || {}).pairs || []).filter((pr) => by.has(pr.a) && by.has(pr.b) && pr.a !== pr.b && pr.count > 0).map((pr) => {
       const A = by.get(pr.a), B = by.get(pr.b);
       let trail;
-      if (A.kind === 'food' || B.kind === 'food') {
-        const S = A.kind === 'food' ? B : A, F = A.kind === 'food' ? A : B;
-        if (S.kind === 'food') return null;
+      if (A.kind === 'queen' || B.kind === 'queen') {
+        const S = A.kind === 'queen' ? B : A, F = A.kind === 'queen' ? A : B;
+        if (S.kind === 'queen') return null;
         const qx = F.home.cx + (S.x > F.home.cx ? 2.5 : -2.5);
-        trail = [{ x: S.x, y: floor(S) }, ...S.shaft.slice().reverse(), { x: qx, y: L.bough + 1.5 }, { x: qx, y: F.home.y0 + 1.5 }];
-        if (A.kind === 'food') trail.reverse();
+        trail = [{ x: S.x, y: floor(S) }, ...S.climb.slice().reverse(), { x: qx, y: L.bough + 1.5 }, { x: qx, y: F.home.y0 + 1.5 }];
+        if (A.kind === 'queen') trail.reverse();
       } else {
         const gy = L.gallery + 1 + (hash('gallery', pr.a, pr.b) % (GALLERY - 2));
-        const off = (n) => (hash('tunnel', n, pr.a, pr.b) % 3 - 1) * 0.9;    // a little apart where trails share a cluster
+        const off = (n) => (hash('trail', n, pr.a, pr.b) % 3 - 1) * 0.9;    // a little apart where trails share a cluster
         const xa = A.x + off(A.name), xb = B.x + off(B.name);
         trail = [{ x: xa, y: floor(A) }, { x: xa, y: gy }, { x: xb, y: gy }, { x: xb, y: floor(B) }];
       }
       const between = msgs.filter((m) => (m.from === pr.a && m.to === pr.b) || (m.from === pr.b && m.to === pr.a));
-      return { a: pr.a, b: pr.b, count: pr.count, last: pr.last, w: pathWidth(pr.count), trail, toFood: A.kind === 'food' || B.kind === 'food',
-        ants: Math.min(MAX_PATH_ANTS, pr.count),
+      return { a: pr.a, b: pr.b, count: pr.count, last: pr.last, w: pathWidth(pr.count), trail, toQueen: A.kind === 'queen' || B.kind === 'queen',
+        bees: Math.min(MAX_PATH_BEES, pr.count),
         ab: between.filter((m) => m.from === pr.a).length, ba: between.filter((m) => m.from === pr.b).length,
         msgs: [...between].sort((x, y) => String(y.at).localeCompare(String(x.at))) };   // newest first
     }).filter(Boolean);
   }
 
-  // Where bee k of a working hill (or a path) is at time t (seconds): each bee goes along the trail out and back, the
+  // Where bee k of a working cluster (or a path) is at time t (seconds): each bee goes along the trail out and back, the
   // bees evenly spaced in phase (offset a quarter step, so no two share a spot going out and back), at the trail's
-  // speed in blocks a second (hl.speed: FLY for a cluster's foragers; else SPEED, a walk). dir is +1 heading right,
+  // speed in blocks a second (cl.speed: FLY for a cluster's foragers; else SPEED, a walk). dir is +1 heading right,
   // -1 left; ang (radians) is the heading.
   const SPEED = 2.5, FLY = 7;
-  function antAt(hl, k, t) {
-    const pts = hl.trail;
+  function beeAt(cl, k, t) {
+    const pts = cl.trail;
     const segs = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y));
     const len = segs.reduce((a, b) => a + b, 0) || 1;
-    const phase = (((t * (hl.speed || SPEED)) / (2 * len) + (k + 0.25) / Math.max(1, hl.ants)) % 1 + 1) % 1;
+    const phase = (((t * (cl.speed || SPEED)) / (2 * len) + (k + 0.25) / Math.max(1, cl.bees)) % 1 + 1) % 1;
     const out = phase < 0.5;
     let d = (out ? phase * 2 : 2 - phase * 2) * len;
     for (let i = 0; i < segs.length; i++) {
@@ -392,7 +389,7 @@
     const l = 0.3 * r + 0.59 * g + 0.11 * b;
     return toHex([r, g, b].map((x) => x + (l * 1.04 - x) * t));
   }
-  const toneOf = (hl) => (hl.mood === 'quiet' ? (c) => grey(c, 0.85) : (c) => c);
+  const toneOf = (cl) => (cl.mood === 'quiet' ? (c) => grey(c, 0.85) : (c) => c);
   const f = (n) => (Math.round(n * 100) / 100).toString();
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -463,7 +460,7 @@
     + `<path d="M-0.4 -1.95 v-0.25 M-0.25 -1.95 v-0.3 M0.35 -1.95 v-0.25 M0.5 -1.95 v-0.3" stroke="${C.pencil}" stroke-width="0.12" stroke-linecap="round"/>`;
   const SCALE = 1.15;
   // A bee's transform: moved to p, turned to its heading, never upside down (mirrored when heading left).
-  function antPose(p) {
+  function beePose(p) {
     const ang = p.ang ?? (p.dir < 0 ? Math.PI : 0), dx = Math.cos(ang), dy = Math.sin(ang);
     const left = dx < -1e-9;                    // mirrored, then turned so its head points along (dx, dy)
     const deg = (left ? Math.atan2(-dy, -dx) : ang) * 180 / Math.PI;
@@ -472,13 +469,13 @@
 
   // A session's cluster: its cells (dark and empty when quiet), what is in them, its drops of honey, the cells lit in its
   // role's colour and, when blocked, its bee sealed in under wax caps.
-  function paintHome(hl) {
-    const t = toneOf(hl), quiet = hl.mood === 'quiet', r = rng('paint', hl.name);
-    const special = new Set([...hl.store, ...hl.lights]);
-    const free = hl.cells.filter((c) => !special.has(c));
-    let s = `<path d="${hexes(hl.cells)}" fill="${quiet ? C.dark : C.hollow}" stroke="${t(C.wall)}" stroke-width="0.36" stroke-linejoin="round"/>`;
+  function paintHome(cl) {
+    const t = toneOf(cl), quiet = cl.mood === 'quiet', r = rng('paint', cl.name);
+    const special = new Set([...cl.store, ...cl.lights]);
+    const free = cl.cells.filter((c) => !special.has(c));
+    let s = `<path d="${hexes(cl.cells)}" fill="${quiet ? C.dark : C.hollow}" stroke="${t(C.wall)}" stroke-width="0.36" stroke-linejoin="round"/>`;
     if (!quiet) {
-      for (const what of hl.design.contents) {
+      for (const what of cl.design.contents) {
         for (let k = 0, n = 1 + Math.floor(r() * 3); k < n && free.length; k++) {
           const c = free[Math.floor(r() * free.length)];
           if (what === 'eggs') s += `<ellipse cx="${f(c.x)}" cy="${f(c.y + 0.2)}" rx="0.2" ry="0.45" fill="${C.egg}"/>`;
@@ -487,26 +484,26 @@
         }
       }
     }
-    s += hl.store.map((c) => `<circle cx="${f(c.x)}" cy="${f(c.y)}" r="0.74" fill="${t(C.honey)}"/>`           // a drop of honey in each
+    s += cl.store.map((c) => `<circle cx="${f(c.x)}" cy="${f(c.y)}" r="0.74" fill="${t(C.honey)}"/>`           // a drop of honey in each
       + `<circle cx="${f(c.x - 0.26)}" cy="${f(c.y - 0.28)}" r="0.2" fill="${t(C.glint)}"/>`).join('');
-    s += `<path d="${hexes(hl.lights, R * 0.8)}" fill="${quiet ? C.off : LIGHTS[hl.role]}"/>`;
-    if (hl.rock) s += sealed(hl, BEE.walk, hl.cells.filter((c) => !hl.lights.includes(c)));
-    return `<g class="cluster ${hl.mood}">${s}</g>`;
+    s += `<path d="${hexes(cl.lights, R * 0.8)}" fill="${quiet ? C.off : LIGHTS[cl.role]}"/>`;
+    if (cl.capped) s += sealed(cl, BEE.walk, cl.cells.filter((c) => !cl.lights.includes(c)));
+    return `<g class="cluster ${cl.mood}">${s}</g>`;
   }
   // A blocked session's bee, sealed in at its cluster's middle under the wax caps over these cells.
-  function sealed(hl, sprite, cells) {
-    const k = SEALED[hl.size];
+  function sealed(cl, sprite, cells) {
+    const k = SEALED[cl.size];
     return `<path class="caps" d="${hexes(cells, R * 0.94)}" fill="${C.cap}" stroke="${C.capLine}" stroke-width="0.2" stroke-linejoin="round"/>`
-      + `<g class="sealed" opacity="0.6" transform="translate(${f(hl.home.cx + 0.4 * k)} ${f(hl.home.cy)}) scale(${k})">${sprite}</g>`;
+      + `<g class="sealed" opacity="0.6" transform="translate(${f(cl.home.cx + 0.4 * k)} ${f(cl.home.cy)}) scale(${k})">${sprite}</g>`;
   }
   // LOOP's chamber in the middle of the comb: royal cells, the queen in them; capped when blocked, dark and empty when quiet.
-  function paintQueen(hl) {
-    const t = toneOf(hl), quiet = hl.mood === 'quiet';
-    let s = `<path d="${hexes(hl.cells)}" fill="${quiet ? C.dark : C.royalHollow}" stroke="${t(C.royal)}" stroke-width="0.5" stroke-linejoin="round"/>`;
+  function paintQueen(cl) {
+    const t = toneOf(cl), quiet = cl.mood === 'quiet';
+    let s = `<path d="${hexes(cl.cells)}" fill="${quiet ? C.dark : C.royalHollow}" stroke="${t(C.royal)}" stroke-width="0.5" stroke-linejoin="round"/>`;
     const queen = `<g transform="translate(1.1 0.1) scale(1.5)">${QUEEN}</g>`;
-    if (hl.rock) s += sealed(hl, queen, hl.cells);
-    else if (!quiet) s += `<g class="queen" transform="translate(${f(hl.home.cx)} ${f(hl.home.cy)})">${queen}</g>`;
-    return `<g class="cluster royal ${hl.mood}">${s}</g>`;
+    if (cl.capped) s += sealed(cl, queen, cl.cells);
+    else if (!quiet) s += `<g class="queen" transform="translate(${f(cl.home.cx)} ${f(cl.home.cy)})">${queen}</g>`;
+    return `<g class="cluster royal ${cl.mood}">${s}</g>`;
   }
   // The flower fl on the meadow: a stem, a leaf and a head of four petals round its eye.
   function paintFlower(fl, surface, t) {
@@ -539,23 +536,23 @@
   }
 
   // The name under a cluster, shortened so it stays clear of its neighbours.
-  function label(hl) {
+  function label(cl) {
     const max = Math.max(6, Math.floor((2 * COL - 4) / 1.2));
-    return hl.name.length > max ? hl.name.slice(0, max - 1) + '…' : hl.name;
+    return cl.name.length > max ? cl.name.slice(0, max - 1) + '…' : cl.name;
   }
 
   // The hive's drawing without its <svg> wrapper: {body, hits, L, zz, alerts}, in blocks (y down, the meadow at
   // L.surface). opts: {t (seconds, for the bees), mini (no names, no tap targets), messages, food, maintainer}.
-  // Bees are <g class="ant" data-h=<hill index> | data-p=<path index> data-a=<bee>>, for the app to move; lit cells
-  // glow as <circle class="glow" data-role=<role>>; a blocked hill has <path class="caps"> and its bee, <g class="sealed">, faint under them.
-  // hits holds the tap targets: data-k="hill" (a group per hill, data-i its index in layout().hills; LOOP's holds the
-  // flower patch too), data-k="food" (the honey in a cluster: data-i its hill index), data-k="path" (data-i its index
+  // Bees are <g class="bee" data-c=<cluster index> | data-p=<path index> data-a=<bee>>, for the app to move; lit cells
+  // glow as <circle class="glow" data-role=<role>>; a blocked cluster has <path class="caps"> and its bee, <g class="sealed">, faint under them.
+  // hits holds the tap targets: data-k="cluster" (a group per cluster, data-i its index in layout().clusters; LOOP's holds the
+  // flower patch too), data-k="honey" (the honey in a cluster: data-i its cluster index), data-k="path" (data-i its index
   // in layout().paths), and the guard's, the badger's and the owl's.
   // opts.scene (for scene.js): no sky (the scene draws it), the meadow runs over opts.span [x0, x1], and the bough runs
   // on to x = opts.boughTo (the tree's trunk, or off the scene); on its own it ends at the drawing's right edge.
-  // opts.night (see layout): an asleep hill's bees sit still on its cluster (data-still, the app leaves them), the
-  // trails' bees stand still, and zz holds the z's rising from each asleep hill (<g class="zz" data-h=<hill index>>),
-  // for the scene to draw over its night shade. alerts: a "!" (<g class="idlebang" data-h>) on each hill idle with work.
+  // opts.night (see layout): an asleep cluster's bees sit still on its cluster (data-still, the app leaves them), the
+  // trails' bees stand still, and zz holds the z's rising from each asleep cluster (<g class="zz" data-c=<cluster index>>),
+  // for the scene to draw over its night shade. alerts: a "!" (<g class="idlebang" data-c>) on each cluster idle with work.
   function parts(agents, opts = {}) {
     const L = layout(agents, opts);
     const [sx0, sx1] = opts.span || [0, L.width];
@@ -566,8 +563,8 @@
       if (g < 3) px.set(`${i},${L.surface - 1}`, g ? C.grass : C.grassLight);
       if (hash('g', i) % 6 === 0) px.set(`${i},${L.surface - 2}`, C.grassLight);
     }
-    let comb = '', trails = '', clusters = '', flowers = '';
-    if (L.hills.length) {
+    let comb = '', trails = '', groups = '', flowers = '';
+    if (L.clusters.length) {
       const bx0 = Math.floor(L.comb.x0) - 2, bx1 = Math.ceil(opts.boughTo == null ? L.width : opts.boughTo);
       for (let i = bx0; i < bx1; i++) {                            // the bough, tapering to its tip, with a few leaves
         const thin = Math.max(0, 2 - (i - bx0));
@@ -578,63 +575,63 @@
           for (const [dx, dy, c] of [[0, -1, C.bough], [0, -3, C.leaf], [-1, -2, C.leaf], [1, -2, C.leaf], [0, -2, C.leafLight]]) px.set(`${i + dx},${L.roof + dy}`, c);
         }
       }
-      const taken = new Set(L.hills.flatMap((hl) => hl.cells.map((c) => `${c.i},${c.j}`)));
+      const taken = new Set(L.clusters.flatMap((cl) => cl.cells.map((c) => `${c.i},${c.j}`)));
       const plain = cellsIn(L.bough, L.comb.x0, L.comb.y0, L.comb.x1, L.comb.y1, (c) => onComb(c, L.comb) && !taken.has(`${c.i},${c.j}`));
       comb = `<path class="comb" d="${hexes(plain)}" fill="${C.comb}" stroke="${C.combLine}" stroke-width="0.16"/>`;
     }
-    let ants = '', labels = '', hits = '', glow = '', foods = '', zz = '', alerts = '';
-    const still = (hl) => (opts.night && hl.asleep !== false ? ' data-still="1"' : '');     // a trail's bees sleep too
+    let bees = '', labels = '', hits = '', glow = '', honeys = '', zz = '', alerts = '';
+    const still = (cl) => (opts.night && cl.asleep !== false ? ' data-still="1"' : '');     // a trail's bees sleep too
     L.paths.forEach((pa, n) => {
       const pts = pa.trail.map((q) => `${f(q.x)},${f(q.y)}`).join(' ');
-      trails += `<polyline class="trail" points="${pts}" fill="none" stroke="${pa.toFood ? C.royalWalk : C.walk}" stroke-width="${f(pa.w)}"`
+      trails += `<polyline class="trail" points="${pts}" fill="none" stroke="${pa.toQueen ? C.royalWalk : C.walk}" stroke-width="${f(pa.w)}"`
         + ' stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.6"/>';
-      for (let k = 0; k < pa.ants; k++) ants += `<g class="ant" data-p="${n}" data-a="${k}"${still(pa)} transform="${antPose(antAt(pa, k, opts.t || 0))}">${BEE.walk}</g>`;
+      for (let k = 0; k < pa.bees; k++) bees += `<g class="bee" data-p="${n}" data-a="${k}"${still(pa)} transform="${beePose(beeAt(pa, k, opts.t || 0))}">${BEE.walk}</g>`;
       if (!opts.mini) hits += `<polyline data-k="path" data-i="${n}" points="${pts}" fill="none" stroke="#000" stroke-opacity="0" stroke-width="${f(Math.max(2.5, pa.w + 1))}"/>`;
     });
-    L.hills.forEach((hl, n) => {
-      const hm = hl.home, queen = hl.kind === 'food', parked = !!opts.night && hl.asleep;
-      clusters += queen ? paintQueen(hl) : paintHome(hl);
-      for (let k = 0; k < hl.ants; k++) {
+    L.clusters.forEach((cl, n) => {
+      const hm = cl.home, queen = cl.kind === 'queen', parked = !!opts.night && cl.asleep;
+      groups += queen ? paintQueen(cl) : paintHome(cl);
+      for (let k = 0; k < cl.bees; k++) {
         // Asleep, its bees sit on its cells; awake, the queen's court walks round her and a cluster's bees fly.
-        const seat = hl.cells[Math.floor((k + 0.5) * hl.cells.length / hl.ants)];
-        const p = parked ? { x: seat.x, y: seat.y, ang: k % 2 ? Math.PI : 0 } : antAt(hl, k, opts.t || 0);
-        ants += `<g class="ant" data-h="${n}" data-a="${k}"${still(hl)} transform="${antPose(p)}">${queen || parked ? BEE.walk : BEE.fly}</g>`;
+        const seat = cl.cells[Math.floor((k + 0.5) * cl.cells.length / cl.bees)];
+        const p = parked ? { x: seat.x, y: seat.y, ang: k % 2 ? Math.PI : 0 } : beeAt(cl, k, opts.t || 0);
+        bees += `<g class="bee" data-c="${n}" data-a="${k}"${still(cl)} transform="${beePose(p)}">${queen || parked ? BEE.walk : BEE.fly}</g>`;
       }
-      if (hl.asleep) zz += snores(hl, n);
-      if (hl.mood !== 'quiet') {
-        hl.lights.forEach((l, j) => {
-          glow += `<circle class="glow" data-role="${hl.role}" cx="${f(l.x)}" cy="${f(l.y)}" r="1.7"`
-            + ` fill="${LIGHTS[hl.role]}" style="animation-delay:${f(-((hash(hl.name, j) % 30) / 10))}s"/>`;
+      if (cl.asleep) zz += snores(cl, n);
+      if (cl.mood !== 'quiet') {
+        cl.lights.forEach((l, j) => {
+          glow += `<circle class="glow" data-role="${cl.role}" cx="${f(l.x)}" cy="${f(l.y)}" r="1.7"`
+            + ` fill="${LIGHTS[cl.role]}" style="animation-delay:${f(-((hash(cl.name, j) % 30) / 10))}s"/>`;
         });
       }
       if (opts.mini) return;
       let bangHit = '';
       // Idle with work (status.json idle_with_work: a task to do, neither working nor blocked): a "!" on its cluster's corner.
-      if ((hl.agent.idle_with_work || []).length) {
+      if ((cl.agent.idle_with_work || []).length) {
         const k = Math.max(1, L.width / 100);              // it grows with the hive, so it reads on a phone (as the sun does)
         const bx = hm.x0 + hm.w, by = hm.y0;
-        alerts += `<g class="idlebang" data-h="${n}" pointer-events="none"><circle cx="${f(bx)}" cy="${f(by)}" r="${f(1.7 * k)}" fill="${C.alert}"`
+        alerts += `<g class="idlebang" data-c="${n}" pointer-events="none"><circle cx="${f(bx)}" cy="${f(by)}" r="${f(1.7 * k)}" fill="${C.alert}"`
           + ` stroke="#fff" stroke-width="${f(0.35 * k)}"/><text x="${f(bx)}" y="${f(by + 0.85 * k)}" font-size="${f(2.5 * k)}" font-weight="900"`
           + ` font-family="ui-monospace, Menlo, Consolas, monospace" text-anchor="middle" fill="#fff">!</text></g>`;
-        bangHit = `<rect x="${f(bx - 2 * k)}" y="${f(by - 2 * k)}" width="${f(4 * k)}" height="${f(4 * k)}"/>`;   // a tap on it opens the hill
+        bangHit = `<rect x="${f(bx - 2 * k)}" y="${f(by - 2 * k)}" width="${f(4 * k)}" height="${f(4 * k)}"/>`;   // a tap on it opens the cluster
       }
       labels += `<text x="${f(hm.cx)}" y="${f(hm.y0 + hm.h + LABEL - 0.6)}" font-size="${queen ? 2.2 : 2}"${queen ? ' font-weight="700"' : ''}`
-        + ` font-family="ui-monospace, Menlo, Consolas, monospace" text-anchor="middle" fill="${hl.mood === 'quiet' ? C.labelQuiet : C.label}"`
-        + ` stroke="${C.inkUnder}" stroke-width="0.5" paint-order="stroke">${esc(label(hl))}</text>`;
-      hits += `<g data-k="hill" data-i="${n}">${bangHit}`
-        + (queen ? `<rect x="${f(L.food.x0 - 1)}" y="${f(L.surface - 8)}" width="${f(L.food.w + 2)}" height="9"/>` : '')
+        + ` font-family="ui-monospace, Menlo, Consolas, monospace" text-anchor="middle" fill="${cl.mood === 'quiet' ? C.labelQuiet : C.label}"`
+        + ` stroke="${C.inkUnder}" stroke-width="0.5" paint-order="stroke">${esc(label(cl))}</text>`;
+      hits += `<g data-k="cluster" data-i="${n}">${bangHit}`
+        + (queen ? `<rect x="${f(L.patch.x0 - 1)}" y="${f(L.surface - 8)}" width="${f(L.patch.w + 2)}" height="9"/>` : '')
         + `<rect x="${f(hm.x0 - 0.5)}" y="${f(hm.y0 - 0.5)}" width="${f(hm.w + 1)}" height="${f(hm.h + LABEL + 0.5)}"/></g>`;
-      if (queen) flowers = L.flowers.map((fl) => paintFlower(fl, L.surface, toneOf(hl))).join('');
-      else foods += `<rect data-k="food" data-i="${n}" x="${f(hl.food.x0 - 0.3)}" y="${f(hl.food.y0 - 0.3)}" width="${f(hl.food.w + 0.6)}" height="${f(hl.food.h + 0.6)}"/>`;
+      if (queen) flowers = L.flowers.map((fl) => paintFlower(fl, L.surface, toneOf(cl))).join('');
+      else honeys += `<rect data-k="honey" data-i="${n}" x="${f(cl.honey.x0 - 0.3)}" y="${f(cl.honey.y0 - 0.3)}" width="${f(cl.honey.w + 0.6)}" height="${f(cl.honey.h + 0.6)}"/>`;
     });
-    // The maintainer's guard bee (L.beetle): <g class="beetle" data-at data-x data-y data-s> placed by translate(x y) scale(k), so the app
-    // can walk it from where it was; its tap target is data-k="beetle".
-    let beetle = '';
-    const bt = L.beetle;
+    // The maintainer's guard bee (L.guard): <g class="guard" data-at data-x data-y data-s> placed by translate(x y) scale(k), so the app
+    // can walk it from where it was; its tap target is data-k="guard".
+    let guard = '';
+    const bt = L.guard;
     if (bt) {
       const k = bt.k;
-      beetle = `<g class="beetle" data-at="${esc(bt.at || '')}" data-x="${f(bt.x)}" data-y="${f(bt.y)}" data-s="${f(k)}" transform="translate(${f(bt.x)} ${f(bt.y)}) scale(${f(k)})">${GUARD}</g>`;
-      if (!opts.mini) hits += `<rect data-k="beetle" x="${f(bt.x - 2 * k)}" y="${f(bt.y - 2.4 * k)}" width="${f(3.6 * k)}" height="${f(3.4 * k)}"/>`;
+      guard = `<g class="guard" data-at="${esc(bt.at || '')}" data-x="${f(bt.x)}" data-y="${f(bt.y)}" data-s="${f(k)}" transform="translate(${f(bt.x)} ${f(bt.y)}) scale(${f(k)})">${GUARD}</g>`;
+      if (!opts.mini) hits += `<rect data-k="guard" x="${f(bt.x - 2 * k)}" y="${f(bt.y - 2.4 * k)}" width="${f(3.6 * k)}" height="${f(3.4 * k)}"/>`;
     }
     // GOD's badger (L.badger): <g class="badger"> on the meadow; its tap target is data-k="badger".
     let badger = '';
@@ -652,16 +649,16 @@
     }
     const body = (opts.scene ? '' : `<rect width="${L.width}" height="${L.surface}" fill="${C.sky}"/>`)
       + `<rect ${sx0 ? `x="${f(sx0)}" ` : ''}y="${L.surface}" width="${f(sx1 - sx0)}" height="${f(L.height - L.surface)}" fill="${C.soil}"/>`
-      + `<g shape-rendering="crispEdges">${rects(px)}${flowers}</g>${comb}${trails}${clusters}`
-      + `<g class="glows" opacity="0.38">${glow}</g>${labels}<g class="ants">${ants}</g>${beetle}${badger}${owlG}`;
-    return { body, hits: opts.mini ? '' : `<g class="hits" fill="#000" fill-opacity="0">${hits}${foods}</g>`, L, zz, alerts };
+      + `<g shape-rendering="crispEdges">${rects(px)}${flowers}</g>${comb}${trails}${groups}`
+      + `<g class="glows" opacity="0.38">${glow}</g>${labels}<g class="bees">${bees}</g>${guard}${badger}${owlG}`;
+    return { body, hits: opts.mini ? '' : `<g class="hits" fill="#000" fill-opacity="0">${hits}${honeys}</g>`, L, zz, alerts };
   }
 
-  // Three z's rising from an asleep hill's cluster, each fading as it rises (style.css .zz).
-  function snores(hl, n) {
-    const x = hl.home.cx + 1, y = hl.home.y0 + 1;
-    const delay = -((hash('zz', hl.name) % 24) / 10);
-    return `<g class="zz" data-h="${n}" pointer-events="none" font-family="ui-monospace, Menlo, Consolas, monospace" font-weight="700" fill="${C.snore}"`
+  // Three z's rising from an asleep cluster's cluster, each fading as it rises (style.css .zz).
+  function snores(cl, n) {
+    const x = cl.home.cx + 1, y = cl.home.y0 + 1;
+    const delay = -((hash('zz', cl.name) % 24) / 10);
+    return `<g class="zz" data-c="${n}" pointer-events="none" font-family="ui-monospace, Menlo, Consolas, monospace" font-weight="700" fill="${C.snore}"`
       + ` stroke="#1d2236" stroke-width="0.3" paint-order="stroke">`
       + [0, 1, 2].map((j) => `<text x="${f(x + 1.2 * j)}" y="${f(y - 2 * j)}" font-size="${f(1.4 + 0.5 * j)}"`
         + ` style="animation-delay:${f(delay - 0.8 * j)}s">z</text>`).join('') + '</g>';
@@ -682,11 +679,11 @@
 
   function svg(agents, opts = {}) {
     const { body, hits, L, zz, alerts } = parts(agents, opts);
-    const counts = MOOD_ORDER.map((m) => `${L.hills.filter((h) => h.mood === m).length} ${m}`).join(', ');
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${L.width} ${L.height}" class="anthills" role="img"`
-      + ` aria-label="${L.hills.length} agents: ${counts}">${body}${hits}${zz}${alerts}</svg>`;
+    const counts = MOOD_ORDER.map((m) => `${L.clusters.filter((h) => h.mood === m).length} ${m}`).join(', ');
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${L.width} ${L.height}" class="hive" role="img"`
+      + ` aria-label="${L.clusters.length} agents: ${counts}">${body}${hits}${zz}${alerts}</svg>`;
   }
 
-  return { foodSize, FOOD_FULL, pathWidth, antPose, hash, rng, sizeOf, setPriorities, priorityOf, roleOf, roleRank, moodOf, design, inside, layout, antAt, parts, svg, label, isGod, isOwl, godEntries,
-    ANTS, SHAPES, CONTENTS, LIGHTS, ROLE_ORDER, ROLE_TEXT, SPEED, FLY, SCALE, COL };
+  return { FLOWERS_FULL, pathWidth, beePose, hash, rng, sizeOf, setPriorities, priorityOf, roleOf, roleRank, moodOf, design, inside, layout, beeAt, parts, svg, label, isGod, isOwl, godEntries,
+    BEES, SHAPES, CONTENTS, LIGHTS, ROLE_ORDER, ROLE_TEXT, SPEED, FLY, SCALE, COL };
 }));

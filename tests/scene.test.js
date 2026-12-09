@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const G = require('../growth.js');
 const S = require('../scene.js');
-const H = require('../anthills.js');
+const H = require('../hive.js');
 const EX = require('../tools/tree_examples.js');
 
 const NOW = '2026-12-10T12:00:00';
@@ -48,10 +48,10 @@ test('the bough is the tree\'s branch once the tree is taller than it; over a sh
 
 test('the default view frames the bough, every cluster, the meadow and the trunk\'s foot', () => {
   const sc = S.scene(young(), AGENTS);
-  for (const hl of sc.L.hills) {
-    assert.ok(within({ x: hl.home.x0, y: hl.home.y0 }, sc.home) && within({ x: hl.home.x0 + hl.home.w, y: hl.home.y0 + hl.home.h }, sc.home), hl.name);
+  for (const cl of sc.L.clusters) {
+    assert.ok(within({ x: cl.home.x0, y: cl.home.y0 }, sc.home) && within({ x: cl.home.x0 + cl.home.w, y: cl.home.y0 + cl.home.h }, sc.home), cl.name);
   }
-  assert.ok(within({ x: sc.L.comb.x0, y: sc.L.roof - S.HOME_SKY + 1 }, sc.home) && within({ x: sc.L.food.cx, y: sc.L.surface }, sc.home));
+  assert.ok(within({ x: sc.L.comb.x0, y: sc.L.roof - S.HOME_SKY + 1 }, sc.home) && within({ x: sc.L.patch.cx, y: sc.L.surface }, sc.home));
   assert.ok(within({ x: sc.L.gap.cx, y: sc.L.surface }, sc.home), 'the trunk\'s foot');
   const top = Math.min(sc.L.roof - S.HOME_SKY, Math.max(sc.arc.top - 1, sc.L.surface - S.HOME_MAX));   // and the sun's arc
   assert.deepEqual(sc.home, { x0: 0, y0: top, x1: sc.L.width, y1: sc.L.height });
@@ -64,7 +64,7 @@ test('a grown tree rises above the default view, and the scene grows to hold it'
   assert.equal(sc.box.y0, sc.tree.y0);
   assert.ok(sc.box.x0 <= 0 && sc.box.x1 >= sc.L.width);
   assert.deepEqual([sc.tree.x0, sc.tree.x1, sc.tree.y0], [sc.box.x0, sc.box.x1, sc.box.y0]);
-  const drawn = sc.svg.slice(sc.svg.indexOf('<g class="tree"'), sc.svg.indexOf('<g class="farm">'));   // the tree's own drawing (the bough is wood too)
+  const drawn = sc.svg.slice(sc.svg.indexOf('<g class="tree"'), sc.svg.indexOf('<g class="hive">'));   // the tree's own drawing (the bough is wood too)
   const wood = [...drawn.matchAll(/<rect x="([-\d.]+)" y="[-\d.]+" width="([\d.]+)" height="[\d.]+" fill="#6e4b2e"\/>/g)];
   const [wx0, wx1] = [Math.min(...wood.map((m) => +m[1])), Math.max(...wood.map((m) => +m[1] + +m[2]))].map((x) => sc.L.gap.cx + S.SCALE * x);
   assert.ok(wx0 >= sc.box.x0 && wx1 <= sc.box.x1, `wood ${wx0}..${wx1} inside ${sc.box.x0}..${sc.box.x1}`);
@@ -87,18 +87,18 @@ test('one sky, a grown tree behind the hive and a young one over the grass, the 
   assert.equal((sc.svg.match(/fill="#f3f2ea"\/>/g) || []).length, 1, 'one sky rect');
   assert.ok(!sc.svg.includes('fill="#fff"'), 'no white paper behind the tree');
   // A young tree is drawn over the hive's drawing (the meadow's grass would hide it).
-  const treeBody = sc.svg.indexOf('<g class="tree"'), farm = sc.svg.indexOf('<g class="farm">'), treeHits = sc.svg.lastIndexOf('<g class="tree"');
-  assert.ok(farm < treeBody && treeBody < treeHits);
+  const treeBody = sc.svg.indexOf('<g class="tree"'), hive = sc.svg.indexOf('<g class="hive">'), treeHits = sc.svg.lastIndexOf('<g class="tree"');
+  assert.ok(hive < treeBody && treeBody < treeHits);
   // A grown tree stands behind it: the comb hangs in front of its branches.
   const gs = S.scene(grown(365), AGENTS).svg;
-  assert.ok(gs.indexOf('<g class="tree"') < gs.indexOf('<g class="farm">') && gs.indexOf('<g class="farm">') < gs.lastIndexOf('<g class="tree"'));
+  assert.ok(gs.indexOf('<g class="tree"') < gs.indexOf('<g class="hive">') && gs.indexOf('<g class="hive">') < gs.lastIndexOf('<g class="tree"'));
   // So the hive's tap targets lie over the tree's, in a group of their own.
   for (const s of [sc.svg, gs]) {
-    const hits = s.lastIndexOf('<g class="farm"><g class="hits"');
-    assert.ok(hits > s.lastIndexOf('<g class="tree"') && s.indexOf('data-k="hill"') > hits && s.indexOf('data-k="seg"') < hits);
-    assert.equal(s.split('<g class="farm">').length - 1, 2, 'the drawing, and the tap targets');
+    const hits = s.lastIndexOf('<g class="hive"><g class="hits"');
+    assert.ok(hits > s.lastIndexOf('<g class="tree"') && s.indexOf('data-k="cluster"') > hits && s.indexOf('data-k="seg"') < hits);
+    assert.equal(s.split('<g class="hive">').length - 1, 2, 'the drawing, and the tap targets');
   }
-  assert.equal((sc.svg.match(/class="ant"/g) || []).length, 6 + 5 + 2 + 5);
+  assert.equal((sc.svg.match(/class="bee"/g) || []).length, 6 + 5 + 2 + 5);
 });
 
 test('the height scale stands at the scene\'s left edge, its labels to its right', () => {
@@ -111,7 +111,7 @@ test('the height scale stands at the scene\'s left edge, its labels to its right
 
 test('without agents the tree still stands, on an empty meadow', () => {
   const sc = S.scene(young(), []);
-  assert.equal(sc.L.hills.length, 0);
+  assert.equal(sc.L.clusters.length, 0);
   assert.match(sc.svg, /tree: none yet/);                         // nothing grown yet: only the marker
   assert.match(S.scene(G.derive([read('a', '2026-12-01')], {}, {}, NOW), []).svg, /data-k="seg"/);
 });
@@ -139,7 +139,7 @@ test('a cluster is about 1 m on the tree\'s height scale (Hugh, C-0007), and the
   const sc = S.scene(young(), AGENTS);
   const m = (blocks) => blocks / S.SCALE;
   // A cluster grows with its agent's tokens: a typical one is under 1 m, the heaviest user's up to 1.5 m.
-  const homes = sc.L.hills.filter((x) => x.kind === 'home').map((h) => m(h.home.h)).sort((x, y) => x - y);
+  const homes = sc.L.clusters.filter((x) => x.kind === 'home').map((h) => m(h.home.h)).sort((x, y) => x - y);
   assert.ok(homes[Math.floor(homes.length / 2)] <= 1 && homes.every((h) => h >= 0.5 && h <= 1.5), `clusters ${homes} m`);
   assert.equal(m(sc.L.bough - sc.L.roof), G.CELL);
 });
@@ -181,23 +181,23 @@ test('night (usage held): a dark sky with stars and a moon in the default view, 
   assert.ok(stars.filter((p) => within(p, sc.home)).length >= 20, 'stars in the default view');
   const moon = /<g class="moon"><circle cx="([-\d.]+)" cy="([-\d.]+)"/.exec(sc.svg);
   assert.ok(within({ x: +moon[1], y: +moon[2] }, sc.home) && +moon[2] < sc.L.surface, 'the moon in the default view\'s sky');
-  // The shade comes after the tree and the farm, the z's after the shade, the tree's tap targets last; taps pass the shade.
+  // The shade comes after the tree and the hive, the z's after the shade, the tree's tap targets last; taps pass the shade.
   const at = (s) => sc.svg.indexOf(s);
-  assert.ok(at('<g class="farm">') < at('nightshade') && at('nightshade') < at('class="zz"') && at('class="zz"') < sc.svg.lastIndexOf('<g class="tree"'));
+  assert.ok(at('<g class="hive">') < at('nightshade') && at('nightshade') < at('class="zz"') && at('class="zz"') < sc.svg.lastIndexOf('<g class="tree"'));
   assert.match(sc.svg, /class="nightshade"[^>]*pointer-events="none"/);
-  // Every session sleeps: one set of z's per hill (the queen too), every bee still.
-  assert.equal((sc.svg.match(/class="zz"/g) || []).length, sc.L.hills.length);
-  assert.equal((sc.svg.match(/class="ant"/g) || []).length, (sc.svg.match(/class="ant"[^>]*data-still="1"/g) || []).length);
+  // Every session sleeps: one set of z's per cluster (the queen too), every bee still.
+  assert.equal((sc.svg.match(/class="zz"/g) || []).length, sc.L.clusters.length);
+  assert.equal((sc.svg.match(/class="bee"/g) || []).length, (sc.svg.match(/class="bee"[^>]*data-still="1"/g) || []).length);
 });
 
 test('night: an urgent message wakes only that agent while its session works; it sleeps again when idle', () => {
   const woke = S.scene(young(), AGENTS, { usage: { pct: 95, held: true, woken: ['HIGH-a', 'MED-c'] } });   // MED-c stalled: asleep again
-  const hill = (sc, name) => sc.L.hills.findIndex((h) => h.name === name);
-  const zzOf = (sc, name) => sc.svg.includes(`class="zz" data-h="${hill(sc, name)}"`);
+  const cluster = (sc, name) => sc.L.clusters.findIndex((h) => h.name === name);
+  const zzOf = (sc, name) => sc.svg.includes(`class="zz" data-c="${cluster(sc, name)}"`);
   assert.ok(!zzOf(woke, 'HIGH-a') && zzOf(woke, 'MED-c') && zzOf(woke, 'LOW-d') && zzOf(woke, 'LOOP'));
-  const ants = (sc, name) => [...sc.svg.matchAll(new RegExp(`<g class="ant" data-h="${hill(sc, name)}"[^>]*>`, 'g'))].map((m) => m[0]);
-  assert.ok(ants(woke, 'HIGH-a').length > 0 && ants(woke, 'HIGH-a').every((a) => !a.includes('data-still')), 'the woken hill\'s bees move');
-  assert.ok(ants(woke, 'LOW-d').length > 0 && ants(woke, 'LOW-d').every((a) => a.includes('data-still')), 'a working, unwoken hill\'s bees sit still');
+  const bees = (sc, name) => [...sc.svg.matchAll(new RegExp(`<g class="bee" data-c="${cluster(sc, name)}"[^>]*>`, 'g'))].map((m) => m[0]);
+  assert.ok(bees(woke, 'HIGH-a').length > 0 && bees(woke, 'HIGH-a').every((a) => !a.includes('data-still')), 'the woken cluster\'s bees move');
+  assert.ok(bees(woke, 'LOW-d').length > 0 && bees(woke, 'LOW-d').every((a) => a.includes('data-still')), 'a working, unwoken cluster\'s bees sit still');
   const idle = S.scene(young(), AGENTS.map((a) => (a.name === 'HIGH-a' ? { ...a, state: 'idle' } : a)), { usage: { pct: 95, held: true, woken: ['HIGH-a'] } });
   assert.ok(zzOf(idle, 'HIGH-a'), 'woken but idle: asleep again');
 });
@@ -226,7 +226,7 @@ test('day: the sun rises at the left at 0%, is highest at 47.5%, sets at the rig
   assert.match(day.svg, /<g class="hits">.*data-k="sky"/);
   // The sun and its label are drawn over the tree and the hive, so neither hides it.
   const i = (x) => day.svg.indexOf(x);
-  assert.ok(i('<g class="sun">') > i('<g class="farm">') && i('<g class="sun">') > i('<g class="tree"') && i('sunlabel') > i('<g class="sun">'));
+  assert.ok(i('<g class="sun">') > i('<g class="hive">') && i('<g class="sun">') > i('<g class="tree"') && i('sunlabel') > i('<g class="sun">'));
   assert.match(S.scene(young(), AGENTS, { usage: { pct: 40, stale: true } }).svg, /sunlabel[^>]*opacity="0.45">40%\?</);
   assert.doesNotMatch(S.scene(young(), AGENTS).svg, /class="sun"|data-k="sky"/, 'no usage figure: no sun');
 });
@@ -274,7 +274,7 @@ test('night when held, and at 95% with the guard overridden; the lamp when overr
   assert.match(lit.svg, /class="scene night"/);
   assert.match(lit.svg, /class="stars"/);
   assert.match(lit.svg, /class="moon"/);
-  const bulb = /<g class="lamp">.*?<circle cx="([-\d.]+)" cy="([-\d.]+)"/.exec(lit.svg).slice(1).map(Number), queen = lit.L.hills[0].home;
+  const bulb = /<g class="lamp">.*?<circle cx="([-\d.]+)" cy="([-\d.]+)"/.exec(lit.svg).slice(1).map(Number), queen = lit.L.clusters[0].home;
   assert.ok(bulb[0] === queen.cx && bulb[1] < lit.L.roof && Math.hypot(queen.cx - bulb[0], queen.cy - bulb[1]) < 34, 'the bulb over the bough, the queen in its light');
   assert.match(lit.svg, /class="nightshade"[^>]*mask="url\(#lampmask\)"/);
   assert.match(lit.svg, /<mask id="lampmask"[^>]*>.*fill="url\(#lamphole\)"/);
@@ -289,7 +289,7 @@ test('night when held, and at 95% with the guard overridden; the lamp when overr
 
 test('the flowers on the scene\'s meadow are the tasks queued for the agents (opts.food)', () => {
   const flowers = (food) => (S.scene(young(), AGENTS, { food }).svg.match(/<g class="flower"/g) || []).length;
-  assert.deepEqual([null, { total: 0 }, { total: 3 }, { total: 8 }, { total: 15 }, { total: 30 }].map(flowers), [0, 0, 3, 8, H.FOOD_FULL, H.FOOD_FULL]);
+  assert.deepEqual([null, { total: 0 }, { total: 3 }, { total: 8 }, { total: 15 }, { total: 30 }].map(flowers), [0, 0, 3, 8, H.FLOWERS_FULL, H.FLOWERS_FULL]);
 });
 
 test('a bird flies down onto its crown node as its deadline nears, never near the ground (Hugh 2026-11-27)', () => {
@@ -326,11 +326,11 @@ test('the sun peaks 5 m above the top of the tree, small or grown, its label cle
 test('a "!" on the cluster of a session idle with work, drawn over the night shade too', () => {
   const agents = AGENTS.map((a) => (a.name === 'LOW-d' ? { ...a, state: 'stalled', idle_with_work: ['T-0001'] } : a));
   const sc = S.scene(young(), agents);
-  const n = sc.L.hills.findIndex((h) => h.name === 'LOW-d');
-  const bangs = [...sc.svg.matchAll(/<g class="idlebang" data-h="(\d+)"[^>]*><circle cx="([-\d.]+)" cy="([-\d.]+)"/g)];
+  const n = sc.L.clusters.findIndex((h) => h.name === 'LOW-d');
+  const bangs = [...sc.svg.matchAll(/<g class="idlebang" data-c="(\d+)"[^>]*><circle cx="([-\d.]+)" cy="([-\d.]+)"/g)];
   assert.equal(bangs.length, 1);
   assert.equal(+bangs[0][1], n);
-  const hm = sc.L.hills[n].home;
+  const hm = sc.L.clusters[n].home;
   assert.deepEqual([+bangs[0][2], +bangs[0][3]], [hm.x0 + hm.w, hm.y0], 'on its cluster\'s corner');
   assert.doesNotMatch(S.scene(young(), AGENTS).svg, /idlebang/, 'none without idle_with_work');
   const dark = S.scene(young(), agents, { usage: { pct: 95, held: true } });

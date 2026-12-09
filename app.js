@@ -2301,7 +2301,7 @@
       } }, 'Save')), st);
   }
 
-  // ------------------------------------------------------------ The hive (anthills.js), drawn beside the tree
+  // ------------------------------------------------------------ The hive (hive.js), drawn beside the tree
   // From state/status.json, a comb hanging from a bough: LOOP the queen in its middle, every other session a cluster
   // of cells, sized by its tokens since the weekly reset and lit in its role's colour; a blocked one capped with its
   // bee sealed in, a working one's bees flying to the meadow and back, a stalled one dark. Hover (tap on a phone) a
@@ -2309,16 +2309,16 @@
   // requestAnimationFrame (about 20 frames a second, only while the tab shows), and stay still for people who ask
   // for reduced motion.
 
-  const H = window.LoopHills;
+  const H = window.LoopHive;
   let lastStatus = null;
   const MOOD_TEXT = { working: 'working', blocked: 'blocked: waiting on you', quiet: 'stalled or stopped' };
 
   const fmtTok = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(Math.round(n)));
 
   // An agent's token usage since the weekly reset (status.json agents[].week_tokens, usage.week_start).
-  function usageInfo(hl, L) {
-    const u = hl.agent.week_tokens, since = (lastStatus && lastStatus.usage || {}).week_start;
-    const all = L.hills.reduce((s, h) => s + Number((h.agent.week_tokens || {}).total || 0), 0);
+  function usageInfo(cl, L) {
+    const u = cl.agent.week_tokens, since = (lastStatus && lastStatus.usage || {}).week_start;
+    const all = L.clusters.reduce((s, h) => s + Number((h.agent.week_tokens || {}).total || 0), 0);
     if (!u || !Number.isFinite(Number(u.total))) return el('div', { class: 'husage who' }, 'No token figures for this session yet.');
     const parts = [['output', u.output], ['input', u.input], ['cache writes', u.cache_write], ['cache reads', u.cache_read]]
       .filter(([, v]) => Number(v) > 0).map(([k, v]) => `${k} ${fmtTok(Number(v))}`);
@@ -2326,16 +2326,16 @@
       el('div', {}, el('b', {}, `${fmtTok(Number(u.total))} tokens`), ' since the weekly reset',
         all > 0 ? el('span', { class: 'who' }, ` · ${Math.round(100 * Number(u.total) / all)}% of all sessions'`) : null),
       parts.length ? el('div', { class: 'who' }, parts.join(' · ')) : null,
-      el('div', { class: 'who' }, [hl.agent.context_tokens ? `context now ${fmtTok(hl.agent.context_tokens)}` : null,
-        hl.agent.model ? `model ${hl.agent.model}` : null, since ? `reset ${new Date(since).toLocaleString()}` : null].filter(Boolean).join(' · ')));
+      el('div', { class: 'who' }, [cl.agent.context_tokens ? `context now ${fmtTok(cl.agent.context_tokens)}` : null,
+        cl.agent.model ? `model ${cl.agent.model}` : null, since ? `reset ${new Date(since).toLocaleString()}` : null].filter(Boolean).join(' · ')));
   }
 
   // The honey in a cluster: what the agent is focused on now.
-  function focusInfo(hl) {
-    const a = hl.agent;
+  function focusInfo(cl) {
+    const a = cl.agent;
     const focus = a.working_on || a.detail || a.why;
     return el('div', {},
-      el('div', { class: 'arow' }, el('b', {}, `${a.name}: current focus`), el('span', { class: `badge hmood ${hl.mood}` }, MOOD_TEXT[hl.mood])),
+      el('div', { class: 'arow' }, el('b', {}, `${a.name}: current focus`), el('span', { class: `badge hmood ${cl.mood}` }, MOOD_TEXT[cl.mood])),
       el('div', { class: 'adetail hfocus' }, focus || 'Nothing reported yet.'),
       a.why && a.why !== focus ? el('div', { class: 'awhy' }, a.why) : null,
       a.updated ? el('div', { class: 'who' }, `last active ${age(a.updated)} ago`) : null);
@@ -2356,21 +2356,21 @@
     el('b', {}, '! Idle with work: '), a.idle_with_work.map((id) => `${id} ${taskTitles.get(id) || ''}`.trim()).join('; '),
     el('div', { class: 'who' }, a.maintenance_alerted ? `Maintenance alerted at ${hhmm(a.maintenance_alerted)}` : 'Maintenance not alerted yet',
       ' · ', el('a', { href: '#/tasks' }, 'The task list'))));
-  // The maintainer's guard bee (anthills.js L.beetle, from status.json usage.maintainer): who it is working with, why,
+  // The maintainer's guard bee (hive.js L.guard, from status.json usage.maintainer): who it is working with, why,
   // since when and how the ledger knows, and its tasks under way.
-  const BEETLE_SOURCE = { said: 'it said so (loop maintenance at)', message: 'its last message', task: 'the last task it added',
+  const GUARD_SOURCE = { said: 'it said so (loop maintenance at)', message: 'its last message', task: 'the last task it added',
     alert: 'the last idle alert it was sent', default: 'nothing recent: it waits at LOOP' };
-  function beetleInfo(bt) {
+  function guardInfo(bt) {
     const a = bt.agent, doing = allTasks.filter((t) => t.for === a.name && t.status === 'doing');
     return el('div', {},
       el('div', { class: 'arow' }, el('b', {}, a.name), a.state ? el('span', { class: `badge hmood ${H.moodOf(a)}` }, MOOD_TEXT[H.moodOf(a)]) : null,
         el('span', { class: 'who' }, ' · the maintainer, a guard bee')),
-      el('div', { class: 'adetail beetleat' }, `Working with ${bt.at || 'LOOP'}`, bt.why ? `: ${bt.why}` : ''),
-      el('div', { class: 'who' }, `From ${BEETLE_SOURCE[bt.source] || 'the ledger'}`, bt.since ? `, ${age(bt.since)} ago` : ''),
+      el('div', { class: 'adetail guardat' }, `Working with ${bt.at || 'LOOP'}`, bt.why ? `: ${bt.why}` : ''),
+      el('div', { class: 'who' }, `From ${GUARD_SOURCE[bt.source] || 'the ledger'}`, bt.since ? `, ${age(bt.since)} ago` : ''),
       doing.length ? el('div', { class: 'alinks' }, 'Doing: ', doing.map((t) => `${t.id} ${t.title}`).join('; ')) : null,
       a.why ? el('div', { class: 'awhy' }, a.why) : null);
   }
-  // GOD's badger (anthills.js L.badger): what it is, its latest profile, its open questions and other open entries
+  // GOD's badger (hive.js L.badger): what it is, its latest profile, its open questions and other open entries
   // (H.godEntries over index.json) and its tasks under way.
   function badgerInfo(bd) {
     const a = bd.agent, g = H.godEntries(index.items, a.name), doing = allTasks.filter((t) => t.for === a.name && t.status === 'doing');
@@ -2384,7 +2384,7 @@
       doing.length ? el('div', { class: 'alinks' }, 'Doing: ', doing.map((t) => `${t.id} ${t.title}`).join('; ')) : null,
       a.updated ? el('div', { class: 'who' }, `last active ${age(a.updated)} ago`) : null);
   }
-  // The triage owl (anthills.js L.owl): what it is, the Issues tab's counts, its open entries and tasks under way.
+  // The triage owl (hive.js L.owl): what it is, the Issues tab's counts, its open entries and tasks under way.
   function owlInfo(ow) {
     const a = ow.agent, c = (issuesDoc && issuesDoc.counts) || {};
     const doing = allTasks.filter((t) => t.for === a.name && t.status === 'doing');
@@ -2399,15 +2399,15 @@
       doing.length ? el('div', { class: 'alinks' }, 'Doing: ', doing.map((t) => `${t.id} ${t.title}`).join('; ')) : null,
       a.updated ? el('div', { class: 'who' }, `last active ${age(a.updated)} ago`) : null);
   }
-  // When the guard has moved to another session since this device last drew it (loop.tree.beetle: {at, x, y}), it
+  // When the guard has moved to another session since this device last drew it (loop.tree.guard: {at, x, y}), it
   // walks across the comb from there (4 blocks a second, facing its way).
-  function walkBeetle(view) {
-    const g = view.querySelector('.beetle');
+  function walkGuard(view) {
+    const g = view.querySelector('.guard');
     if (!g) return;
     const { at, x, y, s } = { at: g.dataset.at, x: +g.dataset.x, y: +g.dataset.y, s: +g.dataset.s };
     let from = null;
-    try { from = JSON.parse(safeGet('loop.tree.beetle') || 'null'); } catch (e) { /* unreadable: no walk */ }
-    safeSet('loop.tree.beetle', JSON.stringify({ at, x, y }));
+    try { from = JSON.parse(safeGet('loop.tree.guard') || 'null'); } catch (e) { /* unreadable: no walk */ }
+    safeSet('loop.tree.guard', JSON.stringify({ at, x, y }));
     if (!from || from.at === at || !Number.isFinite(from.x) || !Number.isFinite(from.y) || Math.hypot(from.x - x, from.y - y) < 0.5
       || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const dir = x < from.x ? -1 : 1;
@@ -2442,22 +2442,22 @@
         : `The sun rises at 0% on the left and sets at ${SC.SUN_PCT}% on the right; night after that. The cloud is the 5-hour usage: `
           + 'beside the sun at 0%, covering it at 100%, the sky darker as it fills.'));
   }
-  function hillInfo(hl, L, tapped) {
-    const a = hl.agent;
+  function clusterInfo(cl, L, tapped) {
+    const a = cl.agent;
     const titles = new Map(index.items.map((x) => [x.id, x.title]));
     const link = (id, title) => el('a', { href: `#/item/${id}`, class: 'alink' }, el('b', {}, id), title ? ` ${String(title).slice(0, 80)}` : '');
     return el('div', {},
-      el('div', { class: 'arow' }, el('b', {}, a.name), el('span', { class: `badge hmood ${hl.mood}` }, MOOD_TEXT[hl.mood]),
-        el('span', { class: 'who' }, hl.kind === 'food' ? ' · the queen (LOOP)' : ` · ${H.ROLE_TEXT[hl.role]} cluster`)),
-      hl.asleep != null ? el('div', { class: 'who hsleep' }, hl.asleep ? 'Asleep: the usage hold is on until the reset.'
+      el('div', { class: 'arow' }, el('b', {}, a.name), el('span', { class: `badge hmood ${cl.mood}` }, MOOD_TEXT[cl.mood]),
+        el('span', { class: 'who' }, cl.kind === 'queen' ? ' · the queen (LOOP)' : ` · ${H.ROLE_TEXT[cl.role]} cluster`)),
+      cl.asleep != null ? el('div', { class: 'who hsleep' }, cl.asleep ? 'Asleep: the usage hold is on until the reset.'
         : 'Awake: woken by an urgent message, while its session works.') : null,
-      hl.kind === 'food' ? foodLine(food) : null,
+      cl.kind === 'queen' ? foodLine(food) : null,
       idleLine(a),
-      L ? usageInfo(hl, L) : null,
-      a.items && a.items.length ? el('div', { class: 'alinks' }, hl.mood === 'blocked' ? 'Waiting on: ' : 'Will need: ',
+      L ? usageInfo(cl, L) : null,
+      a.items && a.items.length ? el('div', { class: 'alinks' }, cl.mood === 'blocked' ? 'Waiting on: ' : 'Will need: ',
         a.items.map((id) => link(id, titles.get(id)))) : null,
       a.why && !(a.items && a.items.length) ? el('div', { class: 'awhy' }, a.why) : null,
-      a.working_on ? el('div', { class: 'adetail' }, el('span', { class: 'who' }, hl.mood === 'working' ? 'Working on: ' : 'Last: '), a.working_on) : null,
+      a.working_on ? el('div', { class: 'adetail' }, el('span', { class: 'who' }, cl.mood === 'working' ? 'Working on: ' : 'Last: '), a.working_on) : null,
       (a.recent || []).length ? el('details', { class: 'arecent' }, el('summary', {}, `Its entries (${a.recent.length})`),
         el('div', { class: 'alinks' }, a.recent.map((x) => link(x.id, x.title)))) : null,
       el('div', { class: 'who' }, a.updated ? `last active ${age(a.updated)} ago` : ''),
@@ -2484,21 +2484,21 @@
     return box;
   }
 
-  let hillsFrame = 0;
-  function animateAnts(view, hills, paths) {
-    cancelAnimationFrame(hillsFrame);
+  let beesFrame = 0;
+  function animateBees(view, clusters, paths) {
+    cancelAnimationFrame(beesFrame);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const ants = [...view.querySelectorAll('.ant:not([data-still])')].map((g) => ({ g, hl: g.dataset.p != null ? paths[+g.dataset.p] : hills[+g.dataset.h], k: +g.dataset.a }));
-    if (!ants.length) return;
+    const bees = [...view.querySelectorAll('.bee:not([data-still])')].map((g) => ({ g, cl: g.dataset.p != null ? paths[+g.dataset.p] : clusters[+g.dataset.c], k: +g.dataset.a }));
+    if (!bees.length) return;
     let last = 0;
     const step = (now) => {
       if (!view.isConnected) return;
-      hillsFrame = requestAnimationFrame(step);
+      beesFrame = requestAnimationFrame(step);
       if (now - last < 50 || document.hidden) return;
       last = now;
-      for (const a of ants) a.g.setAttribute('transform', H.antPose(H.antAt(a.hl, a.k, now / 1000)));
+      for (const a of bees) a.g.setAttribute('transform', H.beePose(H.beeAt(a.cl, a.k, now / 1000)));
     };
-    hillsFrame = requestAnimationFrame(step);
+    beesFrame = requestAnimationFrame(step);
   }
 
   // ------------------------------------------------------------ Tree: the growth tree beside the hive (scene.js)
@@ -2590,7 +2590,7 @@
     // does the young tree's marker (it zooms to the tree).
     const pick = (ev) => {
       const direct = ev.target.closest('[data-k]');
-      if (direct && (direct.dataset.k === 'sprout' || direct.closest('.tree, .farm'))) return direct;
+      if (direct && (direct.dataset.k === 'sprout' || direct.closest('.tree, .hive'))) return direct;
       const reach = ev.pointerType === 'mouse' ? 12 : 22;
       let best = null, bd = reach;
       svgEl.querySelectorAll('.tree .hits [data-k]').forEach((n) => {
@@ -2658,7 +2658,7 @@
     let shown = null, pinned = false;
     const show = (t, tapped) => {
       if (pinned && !tapped) return;
-      if (tapped) treePinnedAgent = t && t.dataset.k === 'hill' ? (L.hills[+t.dataset.i] || {}).agent?.name || null : null;
+      if (tapped) treePinnedAgent = t && t.dataset.k === 'cluster' ? (L.clusters[+t.dataset.i] || {}).agent?.name || null : null;
       if (!t && tapped) {                           // a tap on open ground clears the info line
         shown = null; pinned = false;
         viewer.view.querySelectorAll('.hits .on').forEach((n) => n.classList.remove('on'));
@@ -2670,7 +2670,7 @@
       const k = t.dataset.k, i = t.dataset.i;
       const tree_ = ['seg', 'branch', 'creature', 'bird'].includes(k);
       const body = k === 'sky' ? skyInfo() : tree_ ? growthInfo(state, k, i, t.dataset.b)
-        : k === 'path' ? pathInfo(L.paths[+i]) : k === 'beetle' ? beetleInfo(L.beetle) : k === 'badger' ? badgerInfo(L.badger) : k === 'owl' ? owlInfo(L.owl) : k === 'food' ? focusInfo(L.hills[+i]) : k === 'hill' ? hillInfo(L.hills[+i], L, !!tapped) : null;
+        : k === 'path' ? pathInfo(L.paths[+i]) : k === 'guard' ? guardInfo(L.guard) : k === 'badger' ? badgerInfo(L.badger) : k === 'owl' ? owlInfo(L.owl) : k === 'honey' ? focusInfo(L.clusters[+i]) : k === 'cluster' ? clusterInfo(L.clusters[+i], L, !!tapped) : null;
       if (!body) return;
       shown = t; pinned = !!tapped;
       viewer.view.querySelectorAll('.hits .on').forEach((n) => n.classList.remove('on'));
@@ -2703,7 +2703,7 @@
       el('span', {}, el('b', {}, 'Honey'), ' in a session\'s cells: its focus'),
       el('span', {}, el('b', {}, 'Trails'), ' messages between them (last 50); gold ones are with LOOP'),
       el('span', {}, el('b', {}, '!'), ' idle with work: a task to do, neither working nor blocked (the maintainer is told)'),
-      L.beetle ? el('span', {}, el('b', {}, 'Guard bee'), ' the maintainer, under the session it is working with') : null,
+      L.guard ? el('span', {}, el('b', {}, 'Guard bee'), ' the maintainer, under the session it is working with') : null,
       L.badger ? el('span', {}, el('b', {}, 'Badger'), ' GOD, at the left: its profile of the agent setup and its questions') : null,
       L.owl ? el('span', {}, el('b', {}, 'Owl'), ' the issue triage agent, at the right: GitHub issues to triage and those needing your review') : null,
       el('span', {}, el('b', {}, 'Birds'), ' deadlines: nearer and bigger as they come due; a passed one is a crow in the tree'),
@@ -2729,10 +2729,10 @@
       st ? el('p', { class: 'foot' }, `Agents as of ${new Date(st.generated).toLocaleString()} · refreshed every 2 min by the loop`) : null);
     viewer.start();
     // A cluster tapped before this redraw (a poll, coming back to the tab) stays open, with its message box.
-    const again = treePinnedAgent ? L.hills.findIndex((h) => h.agent && h.agent.name === treePinnedAgent) : -1;
-    if (again >= 0) show(viewer.view.querySelector(`.hits [data-k="hill"][data-i="${again}"]`), true);
-    animateAnts(viewer.view, L.hills, L.paths);
-    walkBeetle(viewer.view);
+    const again = treePinnedAgent ? L.clusters.findIndex((h) => h.agent && h.agent.name === treePinnedAgent) : -1;
+    if (again >= 0) show(viewer.view.querySelector(`.hits [data-k="cluster"][data-i="${again}"]`), true);
+    animateBees(viewer.view, L.clusters, L.paths);
+    walkGuard(viewer.view);
     const key = () => [...tree.sha].filter(([x]) => x.startsWith('personal/') || ['state/citations.json', 'state/status.json', 'state/messages.json', 'state/usage.json'].includes(x)).join();
     const before = key();
     setPoll(async () => {
@@ -2749,7 +2749,7 @@
     if (!wide() || !cfg.token || /^#\/(tree|hills|settings)/.test(location.hash)) {
       side.hidden = true;
       document.body.classList.remove('with-side');
-      if (cfg.token && !mineLoaded) await loadMine();        // so the first Mine, Tree or Hills opens at once
+      if (cfg.token && !mineLoaded) await loadMine();        // so the first Mine or Tree opens at once
       return;
     }
     if (!mineLoaded) await loadMine();

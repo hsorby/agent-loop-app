@@ -1,4 +1,4 @@
-// The Tree tab's scene: the growth tree (growth.js) and the hive (anthills.js), as one drawing.
+// The Tree tab's scene: the growth tree (growth.js) and the hive (hive.js), as one drawing.
 // The tree stands on the meadow in a gap to the comb's right; the comb hangs from a bough, which is the tree's own
 // branch once the tree has grown up to it, and until then reaches in from beyond the scene's right edge. Coordinates are
 // the hive's blocks (y down, the meadow at L.surface, the bough's top at L.roof); the tree is drawn at SCALE blocks per
@@ -6,16 +6,16 @@
 // A pure function like the two it draws (no clock, no network). Loaded in the browser (window.LoopScene) and by Node.
 (function (root, factory) {
   const api = typeof module === 'object' && module.exports
-    ? factory(require('./growth.js'), require('./anthills.js'))
-    : factory(root.LoopGrowth, root.LoopHills);
+    ? factory(require('./growth.js'), require('./hive.js'))
+    : factory(root.LoopGrowth, root.LoopHive);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LoopScene = api;
 }(typeof self !== 'undefined' ? self : this, (G, H) => {
   'use strict';
 
-  const BLOCK_M = 0.125;        // a farm block, in metres (the tree's units)
-  const SCALE = 1 / BLOCK_M;    // farm blocks per tree unit
-  const SKY = '#f3f2ea';        // the farm's sky
+  const BLOCK_M = 0.125;        // one of the hive's blocks, in metres (the tree's units)
+  const SCALE = 1 / BLOCK_M;    // the hive's blocks per tree unit
+  const SKY = '#f3f2ea';        // the day sky
   const NIGHT = { sky: '#1d2340', shade: '#0d1230', star: '#fff6d8', moon: '#f4efd2' };
   // The sky follows the weekly usage (state/usage.json): by day a sun crosses the default view on an arc, rising at
   // its left at 0%, highest at SUN_PCT / 2 and setting at its right at SUN_PCT, with the percentage above it; night
@@ -150,7 +150,7 @@
   // The lamp hanging in the night sky over the queen, LAMP.drop above the bough: a bulb on a cord, its warm glow, and a
   // hole in the night shade around it (a mask) so that part of the scene is lit.
   function lampSvg(L, skyTop) {
-    const x = L.food.cx, y = L.roof - LAMP.drop;
+    const x = L.patch.cx, y = L.roof - LAMP.drop;
     return {
       x, y,
       bulb: `<g class="lamp"><line x1="${f(x)}" y1="${f(skyTop)}" x2="${f(x)}" y2="${f(y - 2.1)}" stroke="${LAMP.base}" stroke-width="0.2"/>`
@@ -167,8 +167,8 @@
   // state: growth.derive(); agents: status.json agents[]; opts: {messages, t, branchNames, hour, usage, food}.
   // opts.session ({pct}: status.json usage.limits "Session", the 5-hour usage): a cloud over the sun and an overcast sky
   // (cloudAt, daySky). opts.usage (state/usage.json, see skyOf): the sun by day; at night a sky with stars and a moon, the tree and the
-  // hive in shade, and, while held, z's from every asleep cluster (anthills.js) drawn over the shade (an overridden
-  // guard holds nothing, so its sessions stay awake). opts.food (status.json usage.food): the flowers on the meadow (anthills.js).
+  // hive in shade, and, while held, z's from every asleep cluster (hive.js) drawn over the shade (an overridden
+  // guard holds nothing, so its sessions stay awake). opts.food (status.json usage.food): the flowers on the meadow (hive.js).
   // The sun, the moon and the lamp are a tap target data-k="sky" (the app shows the usage).
   // -> {svg, L (the hive's layout), arc (the sun's, sunArc), box (the whole scene), home (the default view: the hive, the meadow and the trunk's foot),
   //     tree (the tree, over the scene's width, and the ground it stands on; a small tree's own frame)}; each box is
@@ -206,13 +206,13 @@
     const bw = box.x1 - box.x0, span = [box.x0 - bw, box.x1 + bw];
     // The bough is the tree's branch once the tree is taller than it hangs; a shorter tree stands under a bough that
     // reaches in from beyond the scene's right edge.
-    const farm = H.parts(agents, { ...lopts, scene: true, span, boughTo: tall > L.surface - L.roof ? fx : span[1] });
+    const hive = H.parts(agents, { ...lopts, scene: true, span, boughTo: tall > L.surface - L.roof ? fx : span[1] });
     // The default view: the hive, the meadow, the trunk's foot and at least HOME_SKY of sky over the bough, up to the
     // sun's arc (at most HOME_MAX above the meadow: over a taller tree the sun's peak is above it, like the crown, and
     // seen by zooming out).
     const home = { x0: 0, y0: Math.min(L.roof - HOME_SKY, Math.max(arc.top - 1, L.surface - HOME_MAX)), x1: L.width, y1: L.height };
     const place = `translate(${f(fx)} ${f(L.surface)}) scale(${SCALE})`;
-    const counts = ['blocked', 'working', 'quiet'].map((m) => `${L.hills.filter((h) => h.mood === m).length} ${m}`).join(', ');
+    const counts = ['blocked', 'working', 'quiet'].map((m) => `${L.clusters.filter((h) => h.mood === m).length} ${m}`).join(', ');
     const ses = opts.session && opts.session.pct != null ? opts.session : null;
     const skyTop = box.y0 - (box.y1 - box.y0), sky = sk.night ? NIGHT.sky : ses ? daySky(ses.pct) : SKY;
     const sun = sunUp ? sunSvg(opts.usage, arc) : null;
@@ -224,7 +224,7 @@
       shade: (lamp ? `${lamp.defs}<mask id="lampmask" maskUnits="userSpaceOnUse" ${shadeBox}><rect ${shadeBox} fill="#fff"/>`
         + `<circle cx="${f(lamp.x)}" cy="${f(lamp.y)}" r="${LAMP.reach}" fill="url(#lamphole)"/></mask>` : '')
         + `<rect class="nightshade" ${shadeBox} fill="${NIGHT.shade}" fill-opacity="0.42" pointer-events="none"${lamp ? ' mask="url(#lampmask)"' : ''}/>`
-        + (lamp ? lamp.glow + lamp.bulb : '') + farm.zz,
+        + (lamp ? lamp.glow + lamp.bulb : '') + hive.zz,
     };
     const moon = sk.night ? moonAt(L) : null;
     // One tap target over the sun, its label and the cloud.
@@ -233,19 +233,19 @@
     const skyHit = sun ? `<rect x="${f(sb.x0)}" y="${f(sb.y0)}" width="${f(sb.x1 - sb.x0)}" height="${f(sb.y1 - sb.y0)}" data-k="sky" fill="#000" fill-opacity="0"/>` : moon ? `<rect x="${f(moon.x - 3.5)}" y="${f(moon.y - 3.5)}" width="7" height="7" data-k="sky" fill="#000" fill-opacity="0"/>`
       + (lamp ? lamp.hit : '') : '';
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${f(home.x0)} ${f(home.y0)} ${f(home.x1 - home.x0)} ${f(home.y1 - home.y0)}"`
-      + ` class="scene${night ? ' night' : ''}" role="img" aria-label="${state.stage}, ${f(state.height)} m tall, over ${L.hills.length} agents: ${counts}`
+      + ` class="scene${night ? ' night' : ''}" role="img" aria-label="${state.stage}, ${f(state.height)} m tall, over ${L.clusters.length} agents: ${counts}`
       + `${night ? `, at night (${sk.held ? 'usage held' : 'over the weekly limit'}${lamp ? ', a lamp lit' : ''})` : ''}`
       + `${sun ? `, a sun at ${Math.round(opts.usage.pct)}% weekly usage` : ''}${cloud ? `, a cloud over it at ${Math.round(ses.pct)}% of the 5-hour usage` : ''}">`
       + `<rect x="${f(span[0])}" y="${f(skyTop)}" width="${f(span[1] - span[0])}" height="${f(L.surface - skyTop)}" fill="${sky}"/>`
       + (night ? night.sky : '')
       // A grown tree stands behind the hive (the bough and the meadow's grass drawn over it); a young one is drawn over the grass.
-      + (small ? `<g class="farm">${farm.body}</g><g class="tree" transform="${place}" shape-rendering="crispEdges">${T.body}</g>`
-        : `<g class="tree" transform="${place}" shape-rendering="crispEdges">${T.body}</g><g class="farm">${farm.body}</g>`)
+      + (small ? `<g class="hive">${hive.body}</g><g class="tree" transform="${place}" shape-rendering="crispEdges">${T.body}</g>`
+        : `<g class="tree" transform="${place}" shape-rendering="crispEdges">${T.body}</g><g class="hive">${hive.body}</g>`)
       + (flying.length ? `<g class="birds">${flying.map((b) => b.draw).join('')}</g>` : '')
-      + (night ? night.shade : '') + farm.alerts
+      + (night ? night.shade : '') + hive.alerts
       + sprout + (sun ? sun.disc + (cloud ? cloud.svg : '') + sun.label : '')
       // Tap targets last: the tree's, then the hive's over them (the comb hangs in front of the tree).
-      + `<g class="tree" transform="${place}">${T.hits}</g>` + (farm.hits ? `<g class="farm">${farm.hits}</g>` : '')
+      + `<g class="tree" transform="${place}">${T.hits}</g>` + (hive.hits ? `<g class="hive">${hive.hits}</g>` : '')
       + (sproutHit || flying.length || skyHit ? `<g class="hits">${sproutHit}${flying.map((b) => b.hit).join('')}${skyHit}</g>` : '') + '</svg>';
     return { svg, L, box, home, tree, arc };
   }
