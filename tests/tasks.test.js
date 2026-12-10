@@ -31,11 +31,23 @@ test('a PR names the open review item that covers it; a task names its session; 
 test('agents are grouped under their live state; todo reads as queued', () => {
   const rows = [{ name: 'A', state: 'working' }, { name: 'B', state: 'blocked', items: ['Q-0001'] },
     { name: 'C', state: 'blocked', items: [], why: 'permission prompt in the session' }, { name: 'D', state: 'stalled', why: 'idle: parked until asked' }];
-  assert.deepEqual(T.agentState('A', rows), { key: 'working', label: 'working now' });
-  assert.deepEqual(T.agentState('B', rows), { key: 'blocked', label: 'blocked on Q-0001' });
-  assert.deepEqual(T.agentState('C', rows), { key: 'blocked', label: 'blocked: permission prompt in the session' });
-  assert.deepEqual(T.agentState('D', rows), { key: 'idle', label: 'idle: parked until asked' });
-  assert.deepEqual(T.agentState('E', rows), { key: 'idle', label: 'idle: not seen recently' });
+  assert.deepEqual(T.agentState('A', rows), { key: 'working', label: 'working now', interactive: false });
+  assert.deepEqual(T.agentState('B', rows), { key: 'blocked', label: 'blocked on Q-0001', interactive: false });
+  assert.deepEqual(T.agentState('C', rows), { key: 'blocked', label: 'blocked: permission prompt in the session', interactive: false });
+  assert.deepEqual(T.agentState('D', rows), { key: 'idle', label: 'idle: parked until asked', interactive: false });
   assert.equal(T.STATUS_LABEL.todo, 'queued');
-  assert.deepEqual(T.GROUPS.map(([k]) => k), ['working', 'blocked', 'idle']);
+  assert.deepEqual(T.GROUPS.map(([k]) => k), ['working', 'blocked', 'idle', 'untracked']);
+});
+
+test('a session with no status row is not tracked, not idle; an interactive row says so', () => {
+  assert.deepEqual(T.agentState('E', []), { key: 'untracked', label: 'not tracked', interactive: false });
+  assert.deepEqual(T.agentState('V', [{ name: 'V', state: 'working', kind: 'interactive' }]),
+    { key: 'working', label: 'working now', interactive: true });
+});
+
+test('a doing task whose agent is idle is flagged; not when working, blocked, untracked, or not doing', () => {
+  const st = (key) => ({ key });
+  assert.equal(T.idleDoing({ status: 'doing' }, st('idle')), true);
+  for (const k of ['working', 'blocked', 'untracked']) assert.equal(T.idleDoing({ status: 'doing' }, st(k)), false, k);
+  for (const s of ['todo', 'waiting', 'done']) assert.equal(T.idleDoing({ status: s }, st('idle')), false, s);
 });

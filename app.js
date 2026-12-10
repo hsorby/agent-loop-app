@@ -1719,12 +1719,13 @@
 
   // ------------------------------------------------------------ Tasks: the ledger's task list
   // state/tasks.json (`loop task`): what each session has been given to do, grouped under each agent's live state
-  // (state/status.json: working now, blocked, idle), agents in role order. todo reads as "queued". Filters: all,
-  // doing, waiting on the owner (only open, unanswered loop items: LoopTasks.waitOf); done tasks (shown for
+  // (state/status.json: working now, blocked, idle; not tracked when it has no row), agents in role order. todo reads as
+  // "queued"; a doing task whose agent is idle is flagged "doing, agent idle" (LoopTasks.idleDoing). Filters: all,
+  // doing, agent idle, waiting on the owner (only open, unanswered loop items: LoopTasks.waitOf); done tasks (shown for
   // TASK_DONE_DAYS) are collapsed at the foot.
   const T = window.LoopTasks;
   const TASK_DONE_DAYS = 7;
-  const TASK_FILTERS = [['all', 'All'], ['doing', 'Doing'], ['waiting', 'Waiting on me']];
+  const TASK_FILTERS = [['all', 'All'], ['doing', 'Doing'], ['stuck', 'Agent idle'], ['waiting', 'Waiting on me']];
   function taskSource(src, titles) {
     if (!src) return null;
     if (/^[QRC]-\d+$/.test(src)) return el('a', { href: `#/item/${src}`, class: 'alink', title: titles.get(src) || '' }, src);
@@ -1749,8 +1750,9 @@
       : ['waiting on ', w.on];
     return el('span', { class: `tchip waiting${w.owner ? ' owner' : ''}`, 'data-wait': w.kind }, ...parts);
   }
-  function taskRow(t, ctx, withName) {
+  function taskRow(t, ctx, withName, state) {
     const chip = t.status === 'waiting' ? waitChip(T.waitOf(t, ctx.items, ctx.tasks), ctx.titles)
+      : state && T.idleDoing(t, state) ? el('span', { class: 'tchip doing stuck', title: 'Its agent is idle with this task still doing' }, 'doing, agent idle')
       : el('span', { class: `tchip ${t.status}` }, T.STATUS_LABEL[t.status] || t.status);
     return el('div', { class: 'trow', 'data-task': t.id },
       el('div', { class: 'arow' }, chip, withName ? el('b', {}, t.for) : null, el('span', { class: 'ttitle' }, t.title)),
@@ -1771,19 +1773,24 @@
     const open = tasks.filter((t) => t.status !== 'done');
     const done = tasks.filter((t) => t.status === 'done' && (Date.now() - Date.parse(t.updated)) / 864e5 <= TASK_DONE_DAYS)
       .sort((a, b) => b.updated.localeCompare(a.updated));
-    const inFilter = (t, k) => k === 'all' || (k === 'waiting' ? t.status === 'waiting' && T.waitOf(t, ctx.items, tasks).owner : t.status === k);
+    const states = new Map([...new Set(open.map((t) => t.for))].map((n) => [n, T.agentState(n, rows)]));
+    const inFilter = (t, k) => k === 'all' || (k === 'waiting' ? t.status === 'waiting' && T.waitOf(t, ctx.items, tasks).owner
+      : k === 'stuck' ? T.idleDoing(t, states.get(t.for)) : t.status === k);
     const shown = open.filter((t) => inFilter(t, filter));
-    const sw = el('div', { class: 'switch' }, TASK_FILTERS.map(([k, label]) => el('button', { class: k === filter ? 'on' : '',
-      onclick: () => { safeSet('loop.tasks.filter', k); showTasks(); } }, `${label} (${open.filter((t) => inFilter(t, k)).length})`)));
+    const sw = el('div', { class: 'switch' }, TASK_FILTERS.map(([k, label]) => {
+      const n = open.filter((t) => inFilter(t, k)).length;
+      return el('button', { class: (k === filter ? 'on' : '') + (k === 'stuck' && n ? ' warn' : ''), 'data-filter': k,
+        onclick: () => { safeSet('loop.tasks.filter', k); showTasks(); } }, `${label} (${n})`);
+    }));
     const ORDER = ['doing', 'waiting', 'todo'];
     const names = [...new Set(shown.map((t) => t.for))].sort((a, b) => Sess.roleRank({ name: a }) - Sess.roleRank({ name: b }) || a.localeCompare(b));
-    const states = new Map(names.map((n) => [n, T.agentState(n, rows)]));
     const card = (n) => {
       const state = states.get(n);
       const ts = shown.filter((t) => t.for === n).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.id.localeCompare(b.id));
       return el('section', { class: 'status-card tgroup', 'data-agent': n, 'data-state': state.key },
         el('h3', {}, roleDot(n), ` ${n} `, el('span', { class: 'n' }, String(ts.length)), el('span', { class: 'grow' }),
-          el('span', { class: `tstate ${state.key}` }, state.label)), ...ts.map((t) => taskRow(t, ctx, false)));
+          state.interactive ? el('span', { class: 'tkind', title: 'An interactive session' }, 'VS Code / terminal · ') : null,
+          el('span', { class: `tstate ${state.key}` }, state.label)), ...ts.map((t) => taskRow(t, ctx, false, state)));
     };
     const sections = T.GROUPS.flatMap(([key, label]) => {
       const ns = names.filter((n) => states.get(n).key === key);

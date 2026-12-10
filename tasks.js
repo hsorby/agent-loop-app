@@ -12,7 +12,7 @@
   const OPEN = ['question', 'content', 'pr'];
   // todo reads as "queued": a queue behind a working agent is not a stall.
   const STATUS_LABEL = { todo: 'queued', doing: 'doing', waiting: 'waiting', done: 'done' };
-  const GROUPS = [['working', 'Working now'], ['blocked', 'Blocked'], ['idle', 'Idle']];
+  const GROUPS = [['working', 'Working now'], ['blocked', 'Blocked'], ['idle', 'Idle'], ['untracked', 'Not tracked']];
 
   const prKey = (url) => { const m = PR.exec(url || ''); return m ? `${m[1]}/${m[2]}#${m[3]}`.toLowerCase() : null; };
 
@@ -41,14 +41,20 @@
     return { kind: 'text', on, owner: false };
   }
 
-  // The live state an agent's tasks are shown under -> {key: working | blocked | idle, label}. rows: status.json agents.
+  // The live state an agent's tasks are shown under -> {key: working | blocked | idle | untracked, label, interactive}.
+  // rows: status.json agents. A session with no row is one the loop cannot see: not tracked, not idle. interactive: its
+  // row's kind is "interactive" (a VS Code or terminal session).
   function agentState(name, rows) {
     const r = (rows || []).find((x) => x.name === name);
-    if (!r) return { key: 'idle', label: 'idle: not seen recently' };
-    if (r.state === 'working') return { key: 'working', label: 'working now' };
-    if (r.state === 'blocked') return { key: 'blocked', label: r.items && r.items.length ? `blocked on ${r.items.join(', ')}` : `blocked: ${r.why || 'waiting'}` };
-    return { key: 'idle', label: `idle${r.why ? `: ${r.why.replace(/^idle: /, '')}` : ''}` };
+    if (!r) return { key: 'untracked', label: 'not tracked', interactive: false };
+    const interactive = r.kind === 'interactive';
+    if (r.state === 'working') return { key: 'working', label: 'working now', interactive };
+    if (r.state === 'blocked') return { key: 'blocked', label: r.items && r.items.length ? `blocked on ${r.items.join(', ')}` : `blocked: ${r.why || 'waiting'}`, interactive };
+    return { key: 'idle', label: `idle${r.why ? `: ${r.why.replace(/^idle: /, '')}` : ''}`, interactive };
   }
 
-  return { STATUS_LABEL, GROUPS, waitOf, agentState, prKey };
+  // A task left doing while its agent is idle (not working, not blocked): the Tasks tab flags it. state: agentState's.
+  const idleDoing = (t, state) => t.status === 'doing' && state.key === 'idle';
+
+  return { STATUS_LABEL, GROUPS, waitOf, agentState, idleDoing, prKey };
 });
