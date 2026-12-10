@@ -1071,6 +1071,41 @@ def check_receipts(browser, base, loop_bin, tmp, vp, label, shots, failures):
     ctx.close()
 
 
+def check_interactive_row(browser, base, loop_bin, tmp, vp, label, shots, failures):
+    """An interactive session's row (kind "interactive", job null: a VS Code or terminal session the loop cannot type
+    into) has no message box on the Status tab or in the Hive tab's info, but a line saying to write to it there."""
+    (tmp / 'inter').mkdir()
+    repo = make_fixture(loop_bin, tmp / 'inter', None)
+    stp = repo / 'state' / 'status.json'
+    st = json.loads(stp.read_text())
+    row = lambda name, **x: {'name': name, 'job': name.lower()[:8], 'state': 'working', 'running': True, 'items': [],
+                             'updated': '2026-12-10T09:00:00+13:00', **x}
+    st['agents'] = [row('LOOP', loop=True), row('HIGH-a'), row('agent-loop-48', job=None, kind='interactive')]
+    stp.write_text(json.dumps(st))
+    ctx = browser.new_context(viewport=vp, has_touch=label == 'phone')
+    ctx.add_init_script("try { localStorage.setItem('loop.token','test-token');localStorage.setItem('loop.repo','me/loop'); } catch (e) {}")
+    ctx.route('https://api.github.com/**', fake_github(repo))
+    page = ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(base + '#/status')
+    page.wait_for_selector('.agent .amsg')
+    inter = page.locator('.agent', has=page.locator('b', has_text='agent-loop-48'))
+    check(page, inter.locator('.amsg').count() == 0 and 'write to it there' in inter.locator('.anomsg').inner_text()
+          and page.locator('.agent', has=page.locator('b', has_text='HIGH-a')).locator('.amsg').count() == 1,
+          'Interactive row: no message box on Status, a line saying to write to it in VS Code / the terminal', failures)
+    page.goto(base + '#/hive')
+    page.wait_for_selector('.gview .hive .hits [data-k="cluster"]')
+    names = page.evaluate("[...document.querySelectorAll('.gview .hive text')].map((t) => t.textContent)")
+    hit = next(i for i, n in enumerate(names) if n.startswith('agent-loop'))
+    page.locator(f'.gview .hive .hits g[data-k="cluster"][data-i="{hit}"] rect').last.dispatch_event('click')
+    page.wait_for_selector('.hinfo .hmood')
+    check(page, page.locator('.hinfo .amsg').count() == 0 and 'write to it there' in page.locator('.hinfo .anomsg').inner_text(),
+          'Interactive row: the Hive info says the same, with no message box', failures)
+    check(page, not errors, f'Interactive row: no page errors {errors}', failures)
+    ctx.close()
+
+
 def check_new_ledger(browser, base, loop_bin, tmp, vp, label, shots, failures):
     """A file the ledger does not have yet is not a sign-in fault: a data store with no index.json (no `loop post`
     yet) and one with no state/status.json (no `loop status` yet) say which file is missing and what writes it,
@@ -2924,6 +2959,7 @@ def run(loop_bin, graph, shots):
                 check_priorities(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_themes(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_receipts(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
+                check_interactive_row(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_new_ledger(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
 
             ctx = browser.new_context()

@@ -1415,6 +1415,11 @@
     draw();
     return el('div', { class: 'mreply' }, body, cut, toggle);
   }
+  // A row with no job (an interactive VS Code or terminal session, kind "interactive") has no message box: the loop
+  // cannot type into it. This says so instead.
+  const noMessage = (r) => (r.kind === 'interactive'
+    ? 'A VS Code / terminal session: the loop cannot type into it, so write to it there.'
+    : 'The loop cannot message this session: it has no job.');
   function messageBox(r, open) {
     const last = el('span', { class: 'mlast' });
     const list = el('div', { class: 'msent' });
@@ -1496,7 +1501,7 @@
           el('div', { class: 'alinks' }, r.recent.map((x) => el('a', { href: `#/item/${x.id}`, class: 'alink' + (x.blocking_now ? ' blocking' : '') },
             el('b', {}, x.id), ` ${x.title.slice(0, 70)} `,
             el('span', { class: 'who' }, `${{ question: 'question', content: 'review', pr: 'review' }[x.tab] || x.tab}${['answered', 'closed'].includes(x.status) ? ' · ' + x.status : ''}`))))) : null,
-        messageBox(r)))
+        r.job ? messageBox(r) : el('div', { class: 'who anomsg' }, noMessage(r))))
         : el('p', { class: 'empty' }, 'None.')));
     await loadMine().catch(() => {});
     main().replaceChildren(deadlinesCard(), usage, ...sections, permissionsCard(plog), triageCard(triage),
@@ -2562,7 +2567,7 @@
       (a.recent || []).length ? el('details', { class: 'arecent' }, el('summary', {}, `Its entries (${a.recent.length})`),
         el('div', { class: 'alinks' }, a.recent.map((x) => link(x.id, x.title)))) : null,
       el('div', { class: 'who' }, a.updated ? `last active ${age(a.updated)} ago` : ''),
-      a.job ? messageBox(a, tapped) : null);
+      a.job ? messageBox(a, tapped) : a.kind === 'interactive' ? el('div', { class: 'who anomsg' }, noMessage(a)) : null);
   }
 
   // A pair's messages (Sess.pathMessages), newest first, one at a time: ◀ steps back to older ones, ▶ forward again.
