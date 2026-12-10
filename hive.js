@@ -6,7 +6,7 @@
 // its name under it. A cluster's shape, contents and lit cells come from its name, so each looks different; its size is
 // the session's tokens, the colour of its lit cells is the session's role (HIGH, MED, LOW, IMPLEMENT or other), and
 // the number of its bees is its priority. A working session's bees fly out to the meadow and back. A session blocked
-// on Hugh is capped: its bee sealed in under wax. A session that has stalled or stopped is dark and empty. The flowers
+// on the owner is capped: its bee sealed in under wax. A session that has stalled or stopped is dark and empty. The flowers
 // on the meadow are the tasks queued for the agents, each in the colour of the session it is queued for. Sessions that
 // messaged each other (state/messages.json, the last 50) are joined by a trail bees walk, through a gallery below the
 // clusters; messages with LOOP go up the comb and along under the bough to the queen. The maintainer is a guard bee
@@ -53,23 +53,33 @@
   // Session priorities (state/priorities.json {name: {priority}}), set by the app when it loads the tree.
   let priorities = {};
   const setPriorities = (p) => { priorities = p || {}; };
-  // A session's priority: the stored one, else its status row's, else its name's HIGH-/MED-/LOW- prefix, else med.
+  // The session names with a role, from the store's settings.json (LoopSettings.merge; these are its defaults).
+  let names = { director: 'LOOP', implement_prefix: 'IMPLEMENT-', default_priority: 'med' };
+  function setSettings(s) {
+    names = { director: s.sessions.director, implement_prefix: s.sessions.implement_prefix, default_priority: s.default_priority };
+    ROLE_TEXT.loop = names.director;
+    ROLE_TEXT.implement = names.implement_prefix.replace(/-$/, '');
+  }
+  // A session's priority: the stored one, else its status row's, else its name's HIGH-/MED-/LOW- prefix, else the
+  // default priority.
   function priorityOf(agent) {
     const n = String(agent.name || '');
     const m = /^(HIGH|MED|LOW)-/i.exec(n);
-    return (priorities[n] && priorities[n].priority) || agent.priority || (m ? m[1].toLowerCase() : 'med');
+    return (priorities[n] && priorities[n].priority) || agent.priority || (m ? m[1].toLowerCase() : names.default_priority);
   }
-  // The role: LOOP, IMPLEMENT (the name's prefix), else the priority. It sets the colour of the cluster's lit cells.
+  // The role: the director (LOOP), an implementer (the name's IMPLEMENT- prefix), else the priority. It sets the colour
+  // of the cluster's lit cells.
   function roleOf(agent) {
     const n = String(agent.name || '');
-    if (agent.loop || n === 'LOOP') return 'loop';
-    return /^IMPLEMENT-/i.test(n) ? 'implement' : priorityOf(agent);
+    if (agent.loop || n === names.director) return 'loop';
+    return n.toLowerCase().startsWith(names.implement_prefix.toLowerCase()) ? 'implement' : priorityOf(agent);
   }
   // The role colours, used for the lit cells and wherever the app shows a session. Order: LOOP, IMPLEMENT, high, med, low.
   const LIGHTS = { high: '#e0482f', implement: '#3f8fe0', med: '#f0a92a', low: '#5fb04a', loop: '#f3d36b' };
   const ROLE_ORDER = ['loop', 'implement', 'high', 'med', 'low'];
   const roleRank = (agent) => ROLE_ORDER.indexOf(roleOf(agent));
-  const ROLE_TEXT = { high: 'high priority', med: 'med priority', low: 'low priority', implement: 'IMPLEMENT' };
+  // What the app calls each role; setSettings names the director and implementers.
+  const ROLE_TEXT = { high: 'high priority', med: 'med priority', low: 'low priority', implement: 'IMPLEMENT', loop: 'LOOP' };
   // blocked: capped, its bee sealed in. working (and running): bees flying. Anything else (stalled, stopped): quiet.
   function moodOf(agent) {
     if (agent.state === 'blocked') return 'blocked';
@@ -133,12 +143,12 @@
   const AIR = 16;           // open air between the comb's foot and the meadow, where the bees fly
   const SOIL = 4;           // ground drawn below the meadow's surface
   const BADGER_ROOM = 11;   // blocks of sky (before the bird's scale) added at the left edge for GOD's hummingbird
-  // GOD: the session that profiles the agent setup (Hugh, 2026-11-27), named badger, GOD or god-...; drawn as a
-  // hummingbird (Hugh, Q-0002).
+  // GOD: the session that profiles the agent setup (the owner, 2026-11-27), named badger, GOD or god-...; drawn as a
+  // hummingbird (the owner, Q-0002).
   const isGod = (name) => /^(god|badger)\b/i.test(String(name || ''));
   const OWL_ROOM = 9;       // blocks under the bough (before the web's scale) added to the comb's right for the triage owl's web
-  // The issue triage session (Hugh, 2026-12-01): its name starts issue-triage or has the word owl; drawn as a spider
-  // on a web (Hugh, Q-0002).
+  // The issue triage session (the owner, 2026-12-01): its name starts issue-triage or has the word owl; drawn as a spider
+  // on a web (the owner, Q-0002).
   const isOwl = (name) => /^issue-triage|(^|[-_ ])owl([-_ ]|$)/i.test(String(name || ''));
 
   // The comb's cells are hexagons standing on a corner, R from centre to corner, in rows hanging from the bough: CW
@@ -682,6 +692,6 @@
       + ` aria-label="${L.clusters.length} agents: ${counts}">${body}${hits}${zz}${alerts}</svg>`;
   }
 
-  return { FLOWERS_FULL, pathWidth, beePose, hash, rng, sizeOf, setPriorities, priorityOf, roleOf, roleRank, moodOf, design, inside, layout, beeAt, parts, svg, label, isGod, isOwl, godEntries,
+  return { FLOWERS_FULL, pathWidth, beePose, hash, rng, sizeOf, setPriorities, setSettings, priorityOf, roleOf, roleRank, moodOf, design, inside, layout, beeAt, parts, svg, label, isGod, isOwl, godEntries,
     BEES, SHAPES, CONTENTS, LIGHTS, ROLE_ORDER, ROLE_TEXT, SPEED, FLY, SCALE, COL };
 }));
