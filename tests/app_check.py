@@ -2566,14 +2566,38 @@ def run(loop_bin, graph, shots):
                 page.wait_for_selector('.bundle >> text=3 of 3 with your verdict')
                 ans = [json.loads(f.read_text()) for f in (repo / f'answers/{bid}').glob('*.json')]
                 check(page, len(ans) == 1 and ans[0]['text'] == 'Thanks.' and ans[0]['prs'] == [
-                    {'repo': 'CA', 'pr': 650, 'verdict': 'changes', 'text': 'add a test'},
-                    {'repo': 'CA', 'pr': 651, 'verdict': 'approve', 'text': ''},
-                    {'repo': 'CA', 'pr': 652, 'verdict': 'approve', 'text': ''}], f'Bundle: one answer with a verdict per PR {ans}', failures)
+                    {'repo': 'CA', 'pr': 650, 'head': 'abc', 'verdict': 'changes', 'text': 'add a test'},
+                    {'repo': 'CA', 'pr': 651, 'head': 'abc', 'verdict': 'approve', 'text': ''},
+                    {'repo': 'CA', 'pr': 652, 'head': 'abc', 'verdict': 'approve', 'text': ''}],
+                      f'Bundle: one answer with a verdict per PR, each with the head it was for {ans}', failures)
                 check(page, 'You sent: changes — add a test' in rows.nth(0).inner_text() and not page.locator('.bundle .bapprove-low').count(),
                       'Bundle: sent verdicts shown on their rows', failures)
                 check(page, narrow(), 'bundle: no sideways scroll', failures)
                 if shots:
                     page.screenshot(path=f'{shots}/{label}-bundle.png', full_page=True)
+                # Each row follows its PR: Approve sent -> Approve off (shown as sent), Changes still on; Changes sent ->
+                # both on; merged -> no buttons, "Merged"; a new head since the verdict -> both on, "New version since
+                # your verdict", and it needs a verdict again.
+                btns = lambda i: page.evaluate(f"""() => {{ const r = document.querySelectorAll('.bundle .bpr')[{i}];
+                    const b = (v) => {{ const x = r.querySelector('.v-' + v); return x ? (x.disabled ? 'off' : 'on') : 'none'; }};
+                    return [b('approve'), b('changes'), (r.querySelector('.bstate') || {{}}).textContent || '',
+                            (r.querySelector('.v-approve') || {{}}).textContent || '']; }}""")
+                check(page, btns(0) == ['on', 'on', '', 'Approve'] and btns(1) == ['off', 'on', '', 'Approved'] and btns(2) == ['off', 'on', '', 'Approved'],
+                      f'Bundle: Approve sent turns Approve off; Changes stays on {[btns(i) for i in range(3)]}', failures)
+                it = json.loads(bp.read_text())
+                it['bundle']['prs'][1]['state'] = 'merged'
+                it['bundle']['prs'][2]['head'] = 'def'
+                bp.write_text(json.dumps(it))
+                page.reload()
+                page.wait_for_selector('.bundle .bpr .bstate')
+                r1, r2 = rows.nth(1).inner_text(), rows.nth(2).inner_text()
+                check(page, btns(1) == ['none', 'none', 'Merged', ''] and rows.nth(1).locator('textarea').count() == 0
+                      and btns(2) == ['on', 'on', 'New version since your verdict', 'Approve'] and '(for an earlier version)' in r2
+                      and btns(0) == ['on', 'on', '', 'Approve'] and '2 of 3 with your verdict' in page.locator('.bundle').inner_text()
+                      and page.locator('.bundle .bapprove-low').inner_text() == 'Approve all low (1)',
+                      f'Bundle: a merged row is locked; a new head turns its buttons on again {[btns(i) for i in range(3)]} {r1!r} {r2!r}', failures)
+                if shots:
+                    page.locator('.bundle').screenshot(path=f'{shots}/{label}-bundle-states.png')
                 (repo / 'state/pr_triage.json').write_text(json.dumps({'classes': {
                     'high': {'reviews': 1, 'answered': 1, 'change_requests': 1, 'agreed': 0, 'agreement': 0.0},
                     'low': {'reviews': 2, 'answered': 2, 'change_requests': 0, 'agreed': 2, 'agreement': 1.0}}, 'recent': []}))
