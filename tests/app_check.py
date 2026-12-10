@@ -315,12 +315,22 @@ def check_collab(page, ctx, base, loop_bin, repo, tmp, label, shots, failures):
     loop(loop_bin, repo, 'pull')
     out = loop(loop_bin, repo, 'collab-sync', **env)
     c = item()['collab']
-    link = f"https://hsorby.github.io/agent-loop-app/collab.html#{c.get('page')}.{c.get('key')}"
+    link = f"https://hsorby.github.io/agent-loop-app/collab.html#{c.get('page')}.{c.get('key')}"   # no settings.json: the default
     page.reload()
     page.wait_for_selector('.collab-copy')
     check(page, 'published' in out and page.locator('.collab-link code').inner_text() == link
           and 'Shared, version 1' in page.locator('.collab-state').inner_text(),
           f'Collab entry: published, its link shown with Copy link {out!r}', failures)
+    # A settings.json with only app_url: the link moves to that site; every other setting keeps its default.
+    (repo / 'settings.json').write_text(json.dumps({'app_url': 'https://example.org/my-loop'}))
+    page.reload()
+    page.wait_for_selector('.collab-copy')
+    moved = page.locator('.collab-link code').inner_text()
+    check(page, moved == f"https://example.org/my-loop/collab.html#{c.get('page')}.{c.get('key')}",
+          f'Collab entry: the link follows settings.json app_url {moved!r}', failures)
+    (repo / 'settings.json').unlink()
+    page.reload()
+    page.wait_for_selector('.collab-copy')
 
     # The shared page, served from the published files; the relay writes to the inbox as the Worker does.
     pub = remote / 'agent-loop-app'
@@ -383,13 +393,13 @@ def check_collab(page, ctx, base, loop_bin, repo, tmp, label, shots, failures):
     v.wait_for_selector('.empty >> text=does not open')
     check(v, v.locator('.collab-send').count() == 0, 'Shared page: a wrong key opens nothing', failures)
 
-    # T-0461: named people. Add Alex and Hugh in the app: each gets their own link; Alex's page greets him, sends his
+    # T-0461: named people. Add Alex and Sam in the app: each gets their own link; Alex's page greets him, sends his
     # link's token, and what he sends is kept under his name, apart from the open link's.
-    page.locator('.collab-add-names').fill('Alex, Hugh')
+    page.locator('.collab-add-names').fill('Alex, Sam')
     page.locator('.collab-add').click()
-    page.wait_for_selector('.given >> text=Add people: Alex, Hugh')
+    page.wait_for_selector('.given >> text=Add people: Alex, Sam')
     ans = [json.loads(f.read_text()) for f in sorted((repo / 'answers' / cid).glob('*.json'))]
-    check(page, ans[-1].get('choice') == 'Add people' and ans[-1].get('people') == ['Alex', 'Hugh'],
+    check(page, ans[-1].get('choice') == 'Add people' and ans[-1].get('people') == ['Alex', 'Sam'],
           f'Collab entry: Add sends the names {ans[-1]}', failures)
     loop(loop_bin, repo, 'pull')
     out = loop(loop_bin, repo, 'collab-sync', **env)
@@ -398,8 +408,8 @@ def check_collab(page, ctx, base, loop_bin, repo, tmp, label, shots, failures):
     page.reload()
     page.wait_for_selector('.collab-person')
     rows = page.locator('.collab-person').evaluate_all('(rs) => rs.map((r) => [r.querySelector("b").textContent, r.querySelector("code").textContent])')
-    check(page, 'published for Alex, Hugh' in out and item()['collab']['version'] == 1
-          and rows == [['Alex', links['Alex']], ['Hugh', links['Hugh']]]
+    check(page, 'published for Alex, Sam' in out and item()['collab']['version'] == 1
+          and rows == [['Alex', links['Alex']], ['Sam', links['Sam']]]
           and page.locator('.collab-link code').inner_text() == link,
           f'Collab entry: a link per person, the open link kept, same version {rows} {out!r}', failures)
     v.goto(viewer + '.' + people[0]['token'])
@@ -444,7 +454,7 @@ def check_collab(page, ctx, base, loop_bin, repo, tmp, label, shots, failures):
 
 
 def check_sending(browser, base, loop_bin, tmp, vp, label, shots, failures):
-    """T-0304: what Hugh sends on an item moves it from Now to Sending at once, with what he sent, when and the session
+    """T-0304: what the owner sends on an item moves it from Now to Sending at once, with what he sent, when and the session
     it waits on; it no longer counts as blocking. A response (a detail added, a new version) moves it back to Now;
     closing it takes it out of Sending for good. The ledger agrees (index `sending`, `loop sweep`)."""
     (tmp / 'sending').mkdir()
@@ -523,7 +533,7 @@ def check_sending(browser, base, loop_bin, tmp, vp, label, shots, failures):
 
 def check_about(browser, base, loop_bin, tmp, vp, label, shots, failures):
     """T-0309: a question posted --about an entry links it at the very top of the question page; the entry links back
-    to the question (with its state) at the bottom, above Your review, before and after Hugh sends his review."""
+    to the question (with its state) at the bottom, above Your review, before and after the owner sends their review."""
     (tmp / 'about').mkdir()
     repo = make_fixture(loop_bin, tmp / 'about', None)
     (tmp / 'about' / 'c.json').write_text(json.dumps({'title': 'Oxy calibration results', 'blocks': [{'type': 'text', 'md': 'Fit.'}]}))
@@ -635,7 +645,7 @@ def check_issues(browser, base, loop_bin, tmp, vp, label, shots, failures):
         'key': f'{repo_}#{n}', 'repo': repo_, 'gh': f'o/{repo_}', 'number': n, 'title': title,
         'url': f'https://github.com/o/{repo_}/issues/{n}', 'author': 'someone', 'created': '2026-11-20T00:00:00Z',
         'updated': '2026-11-21T00:00:00Z', 'comments': 0, 'labels': [], 'triage': triage, 'needs_review': nr, 'easy': easy,
-        'note': note, 'hugh_note': 'look at it' if by == 'Hugh' else None, 'decided_by': by,
+        'note': note, 'owner_note': 'look at it' if by == 'owner' else None, 'decided_by': by,
         'assignees': list(assignees)}
     rows = [row('CA', 600, 'Remove the pulmonary circuit added when the heart has one output', 'v1.0.0', nr=True,
                 note='Changes existing models: your call'),
@@ -644,7 +654,7 @@ def check_issues(browser, base, loop_bin, tmp, vp, label, shots, failures):
             row('WebApp', 406, 'Create an MCP server', 'v2.0.0'),
             row('WebApp', 999, 'A brand new issue', None, nr=True),
             row('WebApp', 482, 'Someone else is on it', None, nr=True, assignees=['someone']),
-            row('CA', 601, 'Hugh wrote, the owl has not answered', 'next', by='Hugh')]
+            row('CA', 601, 'The owner wrote, the owl has not answered', 'next', by='owner')]
     (repo / 'state').mkdir(exist_ok=True)
     (repo / 'state' / 'issues.json').write_text(json.dumps({
         'generated': '2026-12-01T10:00:00+13:00', 'fetched': '2026-12-01T10:00:00+13:00', 'owner': owl,
@@ -710,7 +720,7 @@ def check_issues(browser, base, loop_bin, tmp, vp, label, shots, failures):
             break
         page.wait_for_timeout(100)
     check(page, kept_focus and not page.evaluate(marked),
-          'Issues: the poll waits while Hugh types, and redraws once he leaves the box', failures)
+          'Issues: the poll waits while the owner types, and redraws once they leave the box', failures)
     card.locator('.idecide button[data-v="next"]').click()
     card.locator('.idecide button.isend').click()
     page.wait_for_selector('.tabs a.tissues .nb >> text=1')
@@ -718,7 +728,7 @@ def check_issues(browser, base, loop_bin, tmp, vp, label, shots, failures):
     check(page, len(sent) == 1 and sent[0]['issue'] == 'CA#600' and sent[0]['triage'] == 'next' and sent[0]['reviewed']
           and sent[0]['text'] == 'do it in 0.8.1',
           f'Issues: Send saves the choice for the ledger and the red count drops to 1 ({sent})', failures)
-    # Sent: what Hugh sent waits there for the owl's answer, also after a reload; it leaves Next release.
+    # Sent: what the owner sent waits there for the owl's answer, also after a reload; it leaves Next release.
     page.goto(base + '#/issues/sent')
     page.wait_for_selector('section.card.issue')
     sent_keys = lambda: page.evaluate("[...document.querySelectorAll('section.card.issue')].map((c) => c.dataset.issue)")
@@ -731,6 +741,8 @@ def check_issues(browser, base, loop_bin, tmp, vp, label, shots, failures):
           and page.locator('section.card.issue.blocking').count() == 0,
           f'Issues: Sent holds what was sent and what the owl has not answered, after a reload too ({first}, {second}, {nxt})',
           failures)
+    mine = page.locator('section.card.issue[data-issue="CA#601"] .who', has_text='You:').all_inner_texts()
+    check(page, mine == ['You: look at it'], f'Issues: the owner\'s note (owner_note, decided by "owner") shows as yours {mine}', failures)
     if shots:
         page.screenshot(path=f'{shots}/{label}-issues-sent.png', full_page=True)
     page.goto(base + '#/issues/all')
@@ -815,7 +827,7 @@ def check_priorities(browser, base, loop_bin, tmp, vp, label, shots, failures):
     # The ledger applies it (loop status): the store has it, the request is gone.
     (repo / 'state' / 'priorities.json').write_text(json.dumps(
         {'cam-x': {'priority': 'high', 'set_at': '2026-12-03T00:00:00Z', 'set_by': 'LOOP'},
-         'HIGH-a': {'priority': 'low', 'set_at': sent[0]['at'], 'set_by': 'Hugh'}}))
+         'HIGH-a': {'priority': 'low', 'set_at': sent[0]['at'], 'set_by': 'owner'}}))
     for f in (repo / 'priority_requests').glob('*.json'):
         f.unlink()
     page.reload()
@@ -1583,7 +1595,7 @@ def run(loop_bin, graph, shots):
                 st = json.loads(st_saved)
                 st['agents'] = [r for r in st['agents'] if r['name'] not in ('HIGH-paper', 'IMPLEMENT-app', 'MED-y')] + [
                     {**st['agents'][0], 'name': 'HIGH-paper', 'state': 'working', 'why': '', 'items': []},
-                    {**st['agents'][0], 'name': 'IMPLEMENT-app', 'state': 'blocked', 'why': 'waiting on Hugh', 'items': ['Q-0001']},
+                    {**st['agents'][0], 'name': 'IMPLEMENT-app', 'state': 'blocked', 'why': 'waiting on the owner', 'items': ['Q-0001']},
                     {**st['agents'][0], 'name': 'MED-y', 'state': 'stalled', 'why': 'idle: parked until asked', 'items': []}]
                 (repo / 'state/status.json').write_text(json.dumps(st))
                 page.goto(base + '#/tasks')
@@ -1980,7 +1992,7 @@ def run(loop_bin, graph, shots):
                 check(page, 'Referee report' in info and '10 d overdue' in info and 'crow' in info, f'Birds: tapping the crow shows the passed deadline {info!r}', failures)
                 if shots:
                     page.screenshot(path=f'{shots}/{label}-birds.png')
-                # Real pointers on the young tree in the default view (Hugh's 1.9 m tree is ~4 px a paper on a phone): a tap (phone)
+                # Real pointers on the young tree in the default view (the owner's 1.9 m tree is ~4 px a paper on a phone): a tap (phone)
                 # or a hover (computer) on each paper's own spot on a branch selects it, on the trunk selects the trunk, and a
                 # point a finger's width off the tree still picks the tree, not the hive or nothing.
                 page.locator('.gzoom button', has_text='Reset').click()
@@ -2248,7 +2260,7 @@ def run(loop_bin, graph, shots):
                 page.wait_for_selector('.triage tr[data-class="low"]')
                 check(page, page.locator('.triage tr[data-class="low"]').inner_text().split('\t')[-1].strip() == '100% (2/2)'
                       and '0% (0/1)' in page.locator('.triage tr[data-class="high"]').inner_text(), 'Status: triage accuracy per class', failures)
-                # Drafts (Hugh 2026-11-24): unsent text survives a redraw by the item's poll, coming back to the tab after
+                # Drafts (the owner, 2026-11-24): unsent text survives a redraw by the item's poll, coming back to the tab after
                 # 20 s (a full redraw), and leaving the view and coming back; a successful send clears it.
                 def back_to_tab():
                     page.evaluate("() => { const real = Date.now; Date.now = () => real() + 60_000; document.dispatchEvent(new Event('visibilitychange')); Date.now = real; }")
@@ -2322,7 +2334,7 @@ def run(loop_bin, graph, shots):
                 st = json.loads((repo / 'state/status.json').read_text())
                 mk = lambda name, state, **kw: {'name': name, 'job': name[:8], 'state': state, 'running': state != 'stalled',
                                                 'why': '', 'working_on': f'{name} at work', 'recent': [], 'items': [], **kw}
-                st['agents'] = [mk('LOOP', 'working', loop=True), mk('HIGH-session-a', 'blocked', items=['Q-0001'], why='waiting on Hugh',
+                st['agents'] = [mk('LOOP', 'working', loop=True), mk('HIGH-session-a', 'blocked', items=['Q-0001'], why='waiting on the owner',
                                 recent=[{'id': 'Q-0001', 'title': 'Which step size for the run?', 'tab': 'question', 'status': 'question', 'blocking_now': True}]),
                                 mk('HIGH-paper', 'working'), mk('MED-y', 'stalled', idle_with_work=['T-0001'], maintenance_alerted='2026-11-27T03:05:00Z'), mk('LOW-x', 'working'), mk('IMPLEMENT-app', 'working')]
                 for a, tok in zip(st['agents'], [9e6, 4e6, 2.5e7, 3e5, 1e6, 1.2e7]):
@@ -2668,7 +2680,7 @@ def run(loop_bin, graph, shots):
                     page.locator('.hinfo').scroll_into_view_if_needed()
                     page.screenshot(path=f'{shots}/{label}-scene-path.png')
                     page.evaluate('scrollTo(0, 0)')
-                # Tapping a cluster opens "Message <agent>" (Hugh 2026-11-24): the Status box, its send and its draft (shared
+                # Tapping a cluster opens "Message <agent>" (the owner, 2026-11-24): the Status box, its send and its draft (shared
                 # with Status by the agent's name). Zoom, pan and redraws keep it open with the text; send reaches that agent.
                 ha = names.index('HIGH-session-a')
                 ha_job = next(a['job'] for a in json.loads((repo / 'state/status.json').read_text())['agents'] if a['name'] == 'HIGH-session-a')

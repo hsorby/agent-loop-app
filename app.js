@@ -3,6 +3,7 @@
 (function () {
   'use strict';
   const { el, inline, md } = window.LoopRender;
+  const Settings = window.LoopSettings;
   const API = 'https://api.github.com';
   const $ = (s) => document.querySelector(s);
   const main = () => $('#main');
@@ -78,11 +79,19 @@
     const t = await (await gh(`/repos/${cfg.repo}/git/trees/${cfg.branch}?recursive=1`)).json();
     const blobs = t.tree.filter((x) => x.type === 'blob');
     tree = { paths: new Set(blobs.map((x) => x.path)), sha: new Map(blobs.map((x) => [x.path, x.sha])), at: Date.now(), root: t.sha };
+    useSettings(tree.paths.has('settings.json') ? await getJSON('settings.json').catch(() => null) : null);
     if (tree.paths.has('state/priorities.json')) priorities = await getJSON('state/priorities.json').catch(() => priorities);
     usePriorities();
     if (tree.paths.has(RECEIPTS)) receipts = ((await getJSON(RECEIPTS).catch(() => null)) || {}).receipts || receipts;
     for (const w of [...treeWatchers]) if (!w()) treeWatchers.delete(w);
     return tree;
+  }
+
+  // The store's settings.json (LoopSettings): the director's and implementers' names, the app's URL. Defaults until read.
+  let settings = Settings.merge(null);
+  function useSettings(raw) {
+    settings = Settings.merge(raw);
+    H.setSettings(settings);
   }
 
   // The loop's receipt for each message it has tried to deliver ({path: {state: delivered|failed, at|why}}), read
@@ -94,7 +103,7 @@
   const treeWatchers = new Set();
 
   // Session priorities (state/priorities.json {name: {priority, set_at, set_by}}): the order everywhere (LOOP,
-  // IMPLEMENT, then high, med, low), and a session's lit cells and bees on the Hive tab. Hugh sets one in the Status tab: it is saved as
+  // IMPLEMENT, then high, med, low), and a session's lit cells and bees on the Hive tab. The owner sets one in the Status tab: it is saved as
   // priority_requests/<stamp>.json and the ledger applies it within two minutes. Until then it is kept on this device
   // (across reloads) and shown as if applied, marked "sent".
   let priorities = {};
@@ -185,10 +194,9 @@
     ['Accept and close', 'Accept and close', 'Recipients can still read the page, but it takes no new entries.'],
   ];
   const COLLAB_MORE = [['Accept and take down', 'Accept and take down', 'Closes the entry and deletes the shared page: the link stops working.']];
-  const COLLAB_VIEWER = 'https://hsorby.github.io/agent-loop-app/collab.html';
   // The open link asks for a name; a named person's own link (`loop` collab_link) adds their token after the key.
   const collabLink = (c, person) => (c && c.page && c.key
-    ? `${COLLAB_VIEWER}#${c.page}.${c.key}${person ? `.${person.token}` : ''}` : null);
+    ? `${Settings.collabViewer(settings)}#${c.page}.${c.key}${person ? `.${person.token}` : ''}` : null);
 
   // A collab entry's sharing state, its links (one per named person, and the open one), adding people, and what
   // recipients sent back, under each person's name.
@@ -372,7 +380,7 @@
     halveItems();
   }
   // Each item's half of the board: Now, Sending (it waits on its session) or Later (set aside). An item in Sending
-  // never blocks: its agent has Hugh's reply (the ledger says so too once it reads the send).
+  // never blocks: its agent has the owner's reply (the ledger says so too once it reads the send).
   function halveItems() {
     index.items.forEach((x) => {
       x.later = laterIn(x);
@@ -382,7 +390,7 @@
   }
   const halfOf = (x) => (x.sending ? 'sending' : x.later ? 'later' : 'now');
 
-  // Now / Later: Hugh sets an open item aside for later. Each toggle writes labels/<id>/<stamp>-later.json or
+  // Now / Later: the owner sets an open item aside for later. Each toggle writes labels/<id>/<stamp>-later.json or
   // -now.json; the newest file wins (the ledger reads it the same way and drops it when the item closes).
   // The tree is read here, not the index's `later`, so a toggle shows before the ledger rewrites the index.
   const isOpen = (x) => SECTIONS.some(([k]) => k === sectionOf(x));
@@ -394,7 +402,7 @@
     const names = filesIn(`labels/${x.id}`);
     return isOpen(x) && names.length > 0 && names[names.length - 1].endsWith('-later.json');
   }
-  // Sending: Hugh sent something on the item (an answer, verdicts, a comment, a detail request or a revisit) and
+  // Sending: the owner sent something on the item (an answer, verdicts, a comment, a detail request or a revisit) and
   // waits for its session to respond. Its newest answers/ or requests/ file, named by UTC time, is newer than the
   // index's `responded` (a new version, a detail answered, a reopen). put() adds a sent file to the tree at once, so a
   // send moves the item straight away. An answered item is in Sending only while a request it was sent waits.
@@ -409,7 +417,7 @@
     const sent = Math.max(sentAt(`requests/${x.id}`), open ? sentAt(`answers/${x.id}`) : 0);
     return sent > Date.parse(x.responded);
   }
-  // A Sending card's line: what Hugh sent last, when, and the session it waits on.
+  // A Sending card's line: what the owner sent last, when, and the session it waits on.
   function sentLine(it) {
     const line = el('div', { class: 'sentline' }, `Waiting on ${it.from.name}`);
     const last = [...filesIn(`answers/${it.id}`).map((n) => ['answers', n]), ...filesIn(`requests/${it.id}`).map((n) => ['requests', n])]
@@ -561,7 +569,7 @@
     list.addEventListener('contextmenu', (e) => { if (drag) e.preventDefault(); });
   }
 
-  // The window for a pair: names both entries, offers the two choices (Hugh, C-0098) and a note, and sends it to LOOP.
+  // The window for a pair: names both entries, offers the two choices (the owner, C-0098) and a note, and sends it to the director.
   const PAIR_CHOICES = [
     ['one', 'Investigate if they could be one review', () => 'The agents check whether the two belong in one entry, and combine them if so.'],
     ['consistency', 'Check consistency and update each', () => 'The agents compare the two and update each one that is out of step.']];
@@ -600,7 +608,7 @@
     document.addEventListener('keydown', esc);
   }
 
-  // A redraw rebuilds the boxes, so a tick waits while Hugh is typing in one (a focused box with text in it; the text
+  // A redraw rebuilds the boxes, so a tick waits while the owner is typing in one (a focused box with text in it; the text
   // is kept as a draft too). An empty focused box, such as one just sent from, does not hold up the poll.
   const typing = () => { const a = document.activeElement; return !!(a && a.matches('textarea, input[type=text], input:not([type])') && a.value.trim()); };
   function setPoll(fn, ms) {
@@ -685,7 +693,7 @@
   // A session's role colour (its lit cells on the Hive tab: IMPLEMENT blue; high priority red, med amber, low green).
   const roleDot = (name) => {
     const role = H.roleOf({ name });
-    return el('i', { class: 'rdot', style: `background:${H.LIGHTS[role]}`, title: role === 'loop' ? 'LOOP' : H.ROLE_TEXT[role] });
+    return el('i', { class: 'rdot', style: `background:${H.LIGHTS[role]}`, title: H.ROLE_TEXT[role] });
   };
 
   // The board's items by tab, each in board order: the Now half (the default), Sending or Later. Sending also holds
@@ -1448,7 +1456,7 @@
       groups[k].length ? groups[k].map((r) => el('div', { class: `agent ${r.state}` },
         el('div', { class: 'arow' },
           el('span', { class: `dot ${r.running ? 'on' : 'off'}`, title: r.running ? 'running' : 'not running' }),
-          roleDot(r.name), el('b', {}, r.name), r.loop ? el('span', { class: 'badge' }, 'LOOP') : null,
+          roleDot(r.name), el('b', {}, r.name), r.loop ? el('span', { class: 'badge' }, H.ROLE_TEXT.loop) : null,
           (r.idle_with_work || []).length ? el('span', { class: 'badge idle', title: `idle with work: ${r.idle_with_work.join(', ')}` }, '! idle with work') : null,
           el('span', { class: 'grow' }),
           r.context_tokens ? el('span', { class: 'who' }, `${Math.round(r.context_tokens / 1000)}k ctx`) : null,
@@ -1543,7 +1551,7 @@
   // ------------------------------------------------------------ Issues tab
   // GitHub issues of the repos the triage owl watches (state/issues.json, written by `loop issues sync`): each triaged as
   // next release, later or a version, with easy and needs-review flags. Needs-review issues count red, like blocking
-  // items. Hugh's choice on an issue (a version, Reviewed, a note) is saved as issue_requests/<stamp>.json; the ledger
+  // items. The owner's choice on an issue (a version, Reviewed, a note) is saved as issue_requests/<stamp>.json; the ledger
   // applies it within two minutes and tells the owl. Until then the issue shows "sent" and no longer counts red.
   let issuesDoc = null;
   async function loadIssues() {
@@ -1555,10 +1563,10 @@
   const SENT_KEY = 'loop.issues.sent';
   const issueSent = new Map(Object.entries((() => { try { return JSON.parse(localStorage.getItem(SENT_KEY) || '{}'); } catch (e) { return {}; } })()));
   const saveSent = () => safeSet(SENT_KEY, JSON.stringify(Object.fromEntries(issueSent)));
-  const issuePending = (r) => issueSent.has(r.key) && !(r.decided_by === 'Hugh' && Date.parse(issuesDoc.generated) >= Date.parse(issueSent.get(r.key).at));
-  // Sent: Hugh's choice or note waits for the owl's answer (a `loop issues set` after it, which makes the owl the
+  const issuePending = (r) => issueSent.has(r.key) && !(Settings.isOwner(r.decided_by) && Date.parse(issuesDoc.generated) >= Date.parse(issueSent.get(r.key).at));
+  // Sent: the owner's choice or note waits for the owl's answer (a `loop issues set` after it, which makes the owl the
   // last to decide), or for the ledger to apply it. Closed issues leave the list.
-  const issueWaiting = (r) => issuePending(r) || r.decided_by === 'Hugh';
+  const issueWaiting = (r) => issuePending(r) || Settings.isOwner(r.decided_by);
   // An issue assigned to someone is theirs: it shows only under Assigned (and All), never red.
   const issueMine = (r) => !(r.assignees && r.assignees.length);
   const issueRed = (r) => issueMine(r) && r.needs_review && !issueWaiting(r);
@@ -1627,7 +1635,7 @@
         el('span', { class: 'grow' }), el('span', { class: 'who' }, `${r.author} · ${age(r.created)}`)),
       el('a', { href: r.url, target: '_blank', rel: 'noopener', class: 'ititle' }, r.title),
       r.note ? el('div', { class: 'awhy' }, r.note) : null,
-      r.hugh_note ? el('div', { class: 'who' }, `You: ${r.hugh_note}`) : null,
+      Settings.ownerNote(r) ? el('div', { class: 'who' }, `You: ${Settings.ownerNote(r)}`) : null,
       el('div', { class: 'row' }, el('button', { class: 'ghost', onclick: () => { box.hidden = !box.hidden; } }, 'Decide…')),
       box);
   }
@@ -1688,7 +1696,7 @@
   // ------------------------------------------------------------ Tasks: the ledger's task list
   // state/tasks.json (`loop task`): what each session has been given to do, grouped under each agent's live state
   // (state/status.json: working now, blocked, idle), agents in role order. todo reads as "queued". Filters: all,
-  // doing, waiting on Hugh (only open, unanswered loop items: LoopTasks.waitOf); done tasks (shown for
+  // doing, waiting on the owner (only open, unanswered loop items: LoopTasks.waitOf); done tasks (shown for
   // TASK_DONE_DAYS) are collapsed at the foot.
   const T = window.LoopTasks;
   const TASK_DONE_DAYS = 7;
@@ -1707,15 +1715,15 @@
     if (row.closest('details')) row.closest('details').open = true;
     row.scrollIntoView({ block: 'center' });
   } }, id);
-  // The waiting chip: "waiting on" an item, a PR (Hugh's review item if one covers it, else "not reviewed": an approved
-  // PR has a merge task), a task (the PR it merges, or its owner), or text.
+  // The waiting chip: "waiting on" an item, a PR (the owner's review item if one covers it, else "not reviewed": an approved
+  // PR has a merge task), a task (the PR it merges, or the session it is for), or text.
   function waitChip(w, titles) {
     const parts = w.kind === 'none' ? ['waiting']
       : w.kind === 'item' ? ['waiting on ', taskSource(w.on, titles), w.answered ? ' (answered)' : '']
-      : w.kind === 'pr' ? ['waiting on ', taskSource(w.on, titles), ...(w.review ? [' (Hugh\'s review ', taskSource(w.review, titles), ')'] : [' (not reviewed)'])]
-      : w.kind === 'task' ? ['waiting on ', taskJump(w.on), w.merge ? ` (merge ${w.merge})` : w.owner ? ` (${w.owner})` : '']
+      : w.kind === 'pr' ? ['waiting on ', taskSource(w.on, titles), ...(w.review ? [' (your review ', taskSource(w.review, titles), ')'] : [' (not reviewed)'])]
+      : w.kind === 'task' ? ['waiting on ', taskJump(w.on), w.merge ? ` (merge ${w.merge})` : w.session ? ` (${w.session})` : '']
       : ['waiting on ', w.on];
-    return el('span', { class: `tchip waiting${w.hugh ? ' hugh' : ''}`, 'data-wait': w.kind }, ...parts);
+    return el('span', { class: `tchip waiting${w.owner ? ' owner' : ''}`, 'data-wait': w.kind }, ...parts);
   }
   function taskRow(t, ctx, withName) {
     const chip = t.status === 'waiting' ? waitChip(T.waitOf(t, ctx.items, ctx.tasks), ctx.titles)
@@ -1739,7 +1747,7 @@
     const open = tasks.filter((t) => t.status !== 'done');
     const done = tasks.filter((t) => t.status === 'done' && (Date.now() - Date.parse(t.updated)) / 864e5 <= TASK_DONE_DAYS)
       .sort((a, b) => b.updated.localeCompare(a.updated));
-    const inFilter = (t, k) => k === 'all' || (k === 'waiting' ? t.status === 'waiting' && T.waitOf(t, ctx.items, tasks).hugh : t.status === k);
+    const inFilter = (t, k) => k === 'all' || (k === 'waiting' ? t.status === 'waiting' && T.waitOf(t, ctx.items, tasks).owner : t.status === k);
     const shown = open.filter((t) => inFilter(t, filter));
     const sw = el('div', { class: 'switch' }, TASK_FILTERS.map(([k, label]) => el('button', { class: k === filter ? 'on' : '',
       onclick: () => { safeSet('loop.tasks.filter', k); showTasks(); } }, `${label} (${open.filter((t) => inFilter(t, k)).length})`)));
@@ -1769,7 +1777,7 @@
   }
 
   // ------------------------------------------------------------ Manual: Read, Write, Students, Other
-  // Hugh's own entries: personal/<id>/entry.json plus the files dropped with it. The app writes them;
+  // The owner's own entries: personal/<id>/entry.json plus the files dropped with it. The app writes them;
   // loop-cron saves papers to Zotero and writes personal/<id>/zotero.json.
 
   const MINE_TABS = [['read', 'Read'], ['write', 'Write'], ['student', 'Students'], ['other', 'Other']];
@@ -2446,7 +2454,7 @@
     return el('div', {},
       el('div', { class: 'arow' }, el('b', {}, a.name), a.state ? el('span', { class: `badge hmood ${H.moodOf(a)}` }, MOOD_TEXT[H.moodOf(a)]) : null,
         el('span', { class: 'who' }, ' · the maintainer, a guard bee')),
-      el('div', { class: 'adetail guardat' }, `Working with ${bt.at || 'LOOP'}`, bt.why ? `: ${bt.why}` : ''),
+      el('div', { class: 'adetail guardat' }, `Working with ${bt.at || H.ROLE_TEXT.loop}`, bt.why ? `: ${bt.why}` : ''),
       el('div', { class: 'who' }, `From ${GUARD_SOURCE[bt.source] || 'the ledger'}`, bt.since ? `, ${age(bt.since)} ago` : ''),
       doing.length ? el('div', { class: 'alinks' }, 'Doing: ', doing.map((t) => `${t.id} ${t.title}`).join('; ')) : null,
       a.why ? el('div', { class: 'awhy' }, a.why) : null);
@@ -2529,7 +2537,7 @@
     const link = (id, title) => el('a', { href: `#/item/${id}`, class: 'alink' }, el('b', {}, id), title ? ` ${String(title).slice(0, 80)}` : '');
     return el('div', {},
       el('div', { class: 'arow' }, el('b', {}, a.name), el('span', { class: `badge hmood ${cl.mood}` }, MOOD_TEXT[cl.mood]),
-        el('span', { class: 'who' }, cl.kind === 'queen' ? ' · the queen (LOOP)' : ` · ${H.ROLE_TEXT[cl.role]} cluster`)),
+        el('span', { class: 'who' }, cl.kind === 'queen' ? ` · the queen (${H.ROLE_TEXT.loop})` : ` · ${H.ROLE_TEXT[cl.role]} cluster`)),
       cl.asleep != null ? el('div', { class: 'who hsleep' }, cl.asleep ? 'Asleep: the usage hold is on until the reset.'
         : 'Awake: woken by an urgent message, while its session works.') : null,
       cl.kind === 'queen' ? foodLine(food) : null,
@@ -2779,10 +2787,10 @@
         el('span', { class: 'hlight' }, el('i', { style: `background:${H.LIGHTS[r]}` }), H.ROLE_TEXT[r]))),
       el('span', {}, el('b', {}, 'Size'), ' tokens since the weekly reset'), el('span', {}, el('b', {}, 'Capped'), ' blocked on you: the bee sealed in under wax'),
       el('span', {}, el('b', {}, 'Bees flying'), ' working'), el('span', {}, el('b', {}, 'Dark'), ' stalled'),
-      el('span', {}, el('b', {}, 'Queen'), ' LOOP, in the middle of the comb'),
+      el('span', {}, el('b', {}, 'Queen'), ` ${H.ROLE_TEXT.loop}, in the middle of the comb`),
       el('span', {}, el('b', {}, 'Flowers'), ' the tasks queued for the agents, each in its session\'s colour'),
       el('span', {}, el('b', {}, 'Honey'), ' in a session\'s cells: its focus'),
-      el('span', {}, el('b', {}, 'Trails'), ' messages between them (last 50); gold ones are with LOOP'),
+      el('span', {}, el('b', {}, 'Trails'), ` messages between them (last 50); gold ones are with ${H.ROLE_TEXT.loop}`),
       el('span', {}, el('b', {}, '!'), ' idle with work: a task to do, neither working nor blocked (the maintainer is told)'),
       L.guard ? el('span', {}, el('b', {}, 'Guard bee'), ' the maintainer, under the session it is working with') : null,
       L.badger ? el('span', {}, el('b', {}, 'Hummingbird'), ' GOD, at the left: its profile of the agent setup and its questions') : null,
@@ -2881,7 +2889,7 @@
   }
 
   // quiet: a redraw after the background tree reload, which keeps the scroll position.
-  // Over the weekly limit (the usage guard tripped; state/usage.json "held"): a banner on every tab. What Hugh sends
+  // Over the weekly limit (the usage guard tripped; state/usage.json "held"): a banner on every tab. What the owner sends
   // is still saved; the loop delivers it after the reset. Send buttons stay enabled.
   let heldNow = false;
   async function drawHeld() {
