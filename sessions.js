@@ -143,12 +143,24 @@
 
   // ---------------------------------------------------------------- the Claude login
 
-  // status.json `login` ({expired, since, sessions}): the sessions stopped because the Claude login expired. A status
-  // without the block (an older ledger) is not expired.
+  // status.json `login` ({expired, since, sessions, expires_at}): the sessions stopped because the Claude login expired,
+  // and when the current login runs out. A status without the block (an older ledger) is not expired.
+  const isoOrNull = (x) => (typeof x === 'string' && x && Number.isFinite(Date.parse(x)) ? x : null);
   function loginOf(status) {
     const l = (status && status.login) || {};
     const sessions = Array.isArray(l.sessions) ? l.sessions.filter((n) => typeof n === 'string' && n) : [];
-    return { expired: l.expired === true, since: typeof l.since === 'string' && l.since ? l.since : null, sessions };
+    return { expired: l.expired === true, since: isoOrNull(l.since), sessions, expiresAt: isoOrNull(l.expires_at) };
+  }
+  // Renew before it stops sessions: the quieter warning while the login has not expired and runs out within
+  // LOGIN_WARN_DAYS. Its headline (the banner puts /login after it), or null.
+  const LOGIN_WARN_DAYS = 3;
+  function loginSoon(login, now = Date.now()) {
+    if (login.expired || !login.expiresAt) return null;
+    const days = (Date.parse(login.expiresAt) - now) / 864e5;
+    if (days > LOGIN_WARN_DAYS) return null;
+    const n = Math.ceil(days);
+    const when = days <= 0 ? 'has run out' : n <= 1 && days < 1 ? 'expires within a day' : `expires in ${n} days`;
+    return `The Claude login ${when}.`;
   }
   // A status row stopped by the expired login (state "stalled", why "login expired").
   const LOGIN_WHY = 'login expired';
@@ -167,5 +179,5 @@
 
   return { PRIORITIES, setPriorities, setSettings, priorityOf, roleOf, roleRank, moodOf, COLOURS, ROLE_ORDER, ROLE_TEXT,
     MOOD_ORDER, isGod, isOwl, godEntries, SUN_PCT, skyOf, pathMessages, snapshot,
-    loginOf, LOGIN_WHY, LOGIN_FIX, loginStopped, loginHeadline, loginKey, loginNotify };
+    loginOf, LOGIN_WHY, LOGIN_FIX, LOGIN_WARN_DAYS, loginSoon, loginStopped, loginHeadline, loginKey, loginNotify };
 }));

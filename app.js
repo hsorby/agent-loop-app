@@ -2764,8 +2764,8 @@
           location.hash = '#/list';
           route();
         } }, 'Save'),
-        el('button', { class: 'ghost', onclick: () => { ['loop.token', 'loop.repo', 'loop.branch'].forEach((k) => safeSet(k, null)); showSettings('Signed out.'); } }, 'Sign out'))),
-      notifySettings());
+        el('button', { class: 'ghost', onclick: () => { ['loop.token', 'loop.repo', 'loop.branch'].forEach((k) => safeSet(k, null)); showSettings('Signed out.'); } }, 'Sign out')),
+      notifySettings()));
   }
   // Settings: whether this browser tells the owner when the Claude login expires (see drawLogin).
   function notifySettings() {
@@ -2774,7 +2774,7 @@
       denied: 'Blocked: allow notifications for this site in the browser\'s settings to be told when the Claude login expires.',
       default: 'Be told when the Claude login expires and sessions stop, while the app is open (also in a background tab).',
       none: 'This browser cannot show notifications.' }[p];
-    const box = el('section', { class: 'settings notifyset' }, el('h2', {}, 'Notifications'), el('p', {}, text),
+    const box = el('div', { class: 'notifyset' }, el('h2', {}, 'Notifications'), el('p', {}, text),
       notifyMe(() => box.replaceWith(notifySettings())));
     return box;
   }
@@ -2800,7 +2800,9 @@
   // load (loadTree) redraws a banner on every tab, puts "(!) " before the page title, and gives one browser
   // notification per expiry (keyed on login.since, kept in localStorage) once notifications are allowed: the banner's
   // or Settings' "Notify me" asks, never on load. The store resumes the sessions after a login; the banner goes when
-  // status.json no longer lists them. Notifications need the app open, also in a background tab (loginPoll).
+  // status.json no longer lists them. Notifications need the app open, also in a background tab (the 2-min reload
+  // below). Before it expires: a quieter banner from LOGIN_WARN_DAYS before login.expires_at (Sess.loginSoon), no
+  // title marker or notification.
   const TITLE = document.title;
   const LOGIN_SEEN = 'loop.loginNotified';
   const canNotify = () => typeof Notification === 'function';
@@ -2809,14 +2811,17 @@
       try { await Notification.requestPermission(); } catch (e) { /* unsupported */ }
       after();
     } }, 'Notify me') : null);
-  let login = Sess.loginOf(null);
   function drawLogin(st) {
-    login = Sess.loginOf(st);
-    const head = Sess.loginHeadline(login);
+    const login = Sess.loginOf(st);
+    const head = Sess.loginHeadline(login), soon = Sess.loginSoon(login);
     const box = $('#login');
-    box.hidden = !head;
+    box.hidden = !head && !soon;
+    box.classList.toggle('soon', !head && !!soon);
     document.title = head ? `(!) ${TITLE}` : TITLE;
-    if (!head) return box.replaceChildren();
+    if (!head) {
+      return box.replaceChildren(...(soon ? [el('span', { class: 'lhead' }, soon), ' Run this in any Claude session to renew it:',
+        el('code', { class: 'lcmd' }, '/login')] : []));
+    }
     box.replaceChildren(...[el('div', { class: 'lhead' }, head),
       el('div', {}, 'Run this in any Claude session:'), el('code', { class: 'lcmd' }, '/login'),
       el('div', { class: 'lwho' }, login.sessions.join(', '), login.since ? `${login.sessions.length ? ' · ' : ''}since ${age(login.since)} ago` : ''),
@@ -2829,9 +2834,9 @@
       }
     }
   }
-  // A row stopped by the expired login says so, apart from waiting on the owner.
-  const LOGIN_STOPPED = `Stopped: the Claude login expired. ${Sess.LOGIN_FIX} It goes on by itself after that.`;
-  const whyText = (r) => (Sess.loginStopped(r) ? LOGIN_STOPPED : r.why);
+  // A row stopped by the expired login (since its login_since) says so, apart from waiting on the owner.
+  const whyText = (r) => (Sess.loginStopped(r) ? `Stopped${r.login_since ? ` ${age(r.login_since)} ago` : ''}: the Claude `
+    + `login expired. ${Sess.LOGIN_FIX} It goes on by itself after that.` : r.why);
   // The pages poll only while visible, and not all of them: this keeps the tree (and so the login) fresh on any page,
   // also in a background tab, so the title and the notification show there.
   setInterval(() => { if (cfg.token && cfg.repo && Date.now() - tree.at > 110_000) loadTree().catch(() => {}); }, 120_000);

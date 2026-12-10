@@ -158,6 +158,8 @@ details.detail summary { cursor: pointer; font-weight: 600; color: var(--accent)
 
 .settings { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; display: grid; gap: 10px; }
 .settings h2 { margin: 0; }
+.settings .notifyset { display: grid; gap: 10px; justify-items: start; border-top: 1px solid var(--line); padding-top: 10px; }
+.settings .notifyset p { margin: 0; }
 .settings label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); }
 .settings input { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
 .warn { color: var(--bad); }
@@ -536,6 +538,9 @@ details.addlink .newentry input { font: inherit; padding: 6px 8px; border-radius
 .loginbanner .lcmd { display: inline-block; margin: 4px 0; font-size: 16px; font-weight: 700; user-select: all; }
 .loginbanner .lwho { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .loginbanner .notifyme { margin-top: 6px; }
+.loginbanner.soon { background: var(--soft); border-bottom: 1px solid var(--line); font-size: 13px; padding: 6px 16px; }
+.loginbanner.soon .lhead { font-weight: 600; }
+.loginbanner.soon .lcmd { display: block; width: max-content; margin: 2px auto 0; font-size: 14px; }
 .badge.login, .badge.hmood.login { background: var(--high); color: #fff; font-weight: 600; }
 .awhy.login { color: var(--high); font-weight: 600; }
 .heldbanner { background: color-mix(in srgb, var(--ask) 22%, var(--bg)); color: var(--ink); padding: 8px 16px; font-size: 14px; font-weight: 600; text-align: center; }

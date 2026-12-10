@@ -1140,8 +1140,8 @@ def check_login(browser, base, loop_bin, tmp, vp, label, shots, failures):
         st = json.loads(json.dumps(plain))
         for r in st['agents']:
             if r['name'] in names:
-                r.update(state='stalled', running=False, why='login expired')
-        st['login'] = {'expired': True, 'since': when, 'sessions': list(names)}
+                r.update(state='stalled', running=False, why='login expired', login_since=when)
+        st['login'] = {'expired': True, 'since': when, 'sessions': list(names), 'expires_at': None}
         stp.write_text(json.dumps(st))
 
     ctx = browser.new_context(viewport=vp, has_touch=label == 'phone')
@@ -1182,7 +1182,7 @@ def check_login(browser, base, loop_bin, tmp, vp, label, shots, failures):
     page.wait_for_selector('.agent .badge.login')
     stopped = page.evaluate("[...document.querySelectorAll('.agent')].filter((a) => a.querySelector('.badge.login')).map((a) => a.querySelector('b').textContent)")
     why = page.locator('.agent', has=page.locator('.badge.login')).first.locator('.awhy.login').inner_text()
-    check(page, sorted(stopped) == ['HIGH-a', 'merge-coordinator'] and 'login expired' in why and '/login' in why
+    check(page, sorted(stopped) == ['HIGH-a', 'merge-coordinator'] and why.startswith('Stopped 5 min ago:') and '/login' in why
           and page.locator('#login').is_visible(),
           f'Login: Status rows say "login expired" and what to do ({stopped}, {why!r})', failures)
     if shots:
@@ -1216,13 +1216,25 @@ def check_login(browser, base, loop_bin, tmp, vp, label, shots, failures):
     check(page, page.locator('.notifyset').inner_text().count('On:') == 1, 'Login: Settings says notifications are on', failures)
 
     # The login works again: the store drops the block's sessions; a refresh takes the banner and the marker away.
-    ok = json.loads(json.dumps(plain))
-    ok['login'] = {'expired': False, 'since': None, 'sessions': []}
-    stp.write_text(json.dumps(ok))
-    page.goto(base + '#/list')
-    page.locator('#refresh').click()
+    def fine(expires_in_days):
+        ok = json.loads(json.dumps(plain))
+        ok['login'] = {'expired': False, 'since': None, 'sessions': [],
+                       'expires_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() + expires_in_days * 86400))}
+        stp.write_text(json.dumps(ok))
+        page.goto(base + '#/list')
+        page.locator('#refresh').click()
+    fine(30)
     page.wait_for_selector('#login', state='hidden')
     check(page, page.title() == 'Agent Loop' and len(notes()) == 1, 'Login: back to normal once it works again', failures)
+    # Under three days before it runs out: the quieter renew banner, with /login, but no title marker or notification.
+    fine(1.5)
+    page.wait_for_selector('#login.soon:not([hidden])')
+    text = page.locator('#login').inner_text()
+    check(page, 'The Claude login expires in 2 days.' in text and page.locator('#login code').inner_text() == '/login'
+          and page.title() == 'Agent Loop' and len(notes()) == 1,
+          f'Login: under 3 days left, a quieter banner to renew; no (!) or notification ({text!r})', failures)
+    if shots:
+        page.screenshot(path=f'{shots}/{label}-login-soon.png')
     check(page, not errors, f'Login: no page errors {errors}', failures)
     ctx.close()
 
