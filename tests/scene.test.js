@@ -1,10 +1,9 @@
-// Unit tests for scene.js (the growth tree beside the hive): node --test tests/scene.test.js
+// Unit tests for themes/hive/scene.js (the growth tree beside the hive): node --test tests/scene.test.js
 process.env.TZ = 'Pacific/Auckland';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const G = require('../growth.js');
-const S = require('../scene.js');
-const H = require('../hive.js');
+const { S, H, Sessions } = require('./hive_kit.js');
 const EX = require('../tools/tree_examples.js');
 
 const NOW = '2026-12-10T12:00:00';
@@ -271,11 +270,11 @@ test('the 5-hour usage is a cloud sliding over the sun, its percentage in it, th
 });
 
 test('night when held, and at 95% with the guard overridden; the lamp when overridden or an Urgent message woke a session', () => {
-  assert.deepEqual(S.skyOf({ pct: 50 }), { night: false, lamp: false, held: false, woken: [] });
-  assert.deepEqual(S.skyOf({ pct: 94.9, override: true }), { night: false, lamp: false, held: false, woken: [] });
-  assert.deepEqual(S.skyOf({ pct: 95, held: true }), { night: true, lamp: false, held: true, woken: [] });
-  assert.deepEqual(S.skyOf({ pct: 97, held: false, override: true }), { night: true, lamp: true, held: false, woken: [] });
-  assert.deepEqual(S.skyOf({ pct: 95, held: true, woken: ['HIGH-a'] }), { night: true, lamp: true, held: true, woken: ['HIGH-a'] });
+  assert.deepEqual(Sessions.skyOf({ pct: 50 }), { night: false, lamp: false, held: false, woken: [] });
+  assert.deepEqual(Sessions.skyOf({ pct: 94.9, override: true }), { night: false, lamp: false, held: false, woken: [] });
+  assert.deepEqual(Sessions.skyOf({ pct: 95, held: true }), { night: true, lamp: false, held: true, woken: [] });
+  assert.deepEqual(Sessions.skyOf({ pct: 97, held: false, override: true }), { night: true, lamp: true, held: false, woken: [] });
+  assert.deepEqual(Sessions.skyOf({ pct: 95, held: true, woken: ['HIGH-a'] }), { night: true, lamp: true, held: true, woken: ['HIGH-a'] });
   const held = S.scene(young(), AGENTS, { usage: { pct: 95, held: true } });
   assert.match(held.svg, /class="scene night"/);
   assert.doesNotMatch(held.svg, /class="sun"|class="lamp"|lampmask/);

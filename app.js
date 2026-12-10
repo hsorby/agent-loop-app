@@ -4,6 +4,8 @@
   'use strict';
   const { el, inline, md } = window.LoopRender;
   const Settings = window.LoopSettings;
+  const Sess = window.LoopSessions;
+  const ThemeLoad = window.LoopThemeLoad;
   const API = 'https://api.github.com';
   const $ = (s) => document.querySelector(s);
   const main = () => $('#main');
@@ -80,6 +82,7 @@
     const blobs = t.tree.filter((x) => x.type === 'blob');
     tree = { paths: new Set(blobs.map((x) => x.path)), sha: new Map(blobs.map((x) => [x.path, x.sha])), at: Date.now(), root: t.sha };
     useSettings(tree.paths.has('settings.json') ? await getJSON('settings.json').catch(() => null) : null);
+    await useTheme();
     if (tree.paths.has('state/priorities.json')) priorities = await getJSON('state/priorities.json').catch(() => priorities);
     usePriorities();
     if (tree.paths.has(RECEIPTS)) receipts = ((await getJSON(RECEIPTS).catch(() => null)) || {}).receipts || receipts;
@@ -87,12 +90,33 @@
     return tree;
   }
 
-  // The store's settings.json (LoopSettings): the director's and implementers' names, the app's URL. Defaults until read.
+  // The store's settings.json (LoopSettings): the director's and implementers' names, the app's URL, the theme. Defaults
+  // until read.
   let settings = Settings.merge(null);
   function useSettings(raw) {
     settings = Settings.merge(raw);
-    H.setSettings(settings);
+    Sess.setSettings(settings);
   }
+
+  // The Hive tab's theme (themeload.js; settings.json `theme`): {name, theme, vocab, notice}, or {error} when not even
+  // the hive loads. Its vocabulary names the tab and gives every word of the picture the app writes elsewhere (word()).
+  let look = null;
+  async function useTheme() {
+    const want = settings.theme;
+    if (look && look.want === want) return look;
+    try {
+      look = { ...(await ThemeLoad.load(want)), want };
+      ThemeLoad.useStyles(look.name);
+      const tab = document.querySelector('.meta a[data-meta="hive"]');
+      if (tab) tab.textContent = look.vocab.tab;
+    } catch (err) {
+      look = { want, error: err.message, vocab: null };
+    }
+    return look;
+  }
+  // A word of the theme's vocabulary, its {director}, {tab}, {sunset} and `vars` filled in; '' before a theme loads.
+  const word = (key, vars = {}) => (look && look.vocab ? ThemeLoad.fill(look.vocab[key], { director: Sess.ROLE_TEXT.loop,
+    tab: look.vocab.tab, sunset: Sess.SUN_PCT, ...vars }) : '');
 
   // The loop's receipt for each message it has tried to deliver ({path: {state: delivered|failed, at|why}}), read
   // with the tree. A message box lists them (messageBox).
@@ -103,7 +127,7 @@
   const treeWatchers = new Set();
 
   // Session priorities (state/priorities.json {name: {priority, set_at, set_by}}): the order everywhere (LOOP,
-  // IMPLEMENT, then high, med, low), and a session's lit cells and bees on the Hive tab. The owner sets one in the Status tab: it is saved as
+  // IMPLEMENT, then high, med, low), and a session's colour and size on the Hive tab. The owner sets one in the Status tab: it is saved as
   // priority_requests/<stamp>.json and the ledger applies it within two minutes. Until then it is kept on this device
   // (across reloads) and shown as if applied, marked "sent".
   let priorities = {};
@@ -114,7 +138,7 @@
   function usePriorities() {
     for (const name of [...prioSent.keys()]) if (prioApplied(name)) prioSent.delete(name);
     safeSet(PRIO_KEY, JSON.stringify(Object.fromEntries(prioSent)));
-    H.setPriorities({ ...priorities, ...Object.fromEntries([...prioSent].map(([n, x]) => [n, { priority: x.priority }])) });
+    Sess.setPriorities({ ...priorities, ...Object.fromEntries([...prioSent].map(([n, x]) => [n, { priority: x.priority }])) });
   }
   // Views draw from a tree loaded in the last 5 min; route() then reloads it in the background and redraws if
   // the repo changed. Polls call loadTree() themselves.
@@ -690,10 +714,10 @@
       rest.length ? el('details', { class: 'pmore' }, el('summary', {}, `Older (${rest.length})`), rest.map(row)) : null);
   }
 
-  // A session's role colour (its lit cells on the Hive tab: IMPLEMENT blue; high priority red, med amber, low green).
+  // A session's role colour (IMPLEMENT blue; high priority red, med amber, low green; the Hive tab's too).
   const roleDot = (name) => {
-    const role = H.roleOf({ name });
-    return el('i', { class: 'rdot', style: `background:${H.LIGHTS[role]}`, title: H.ROLE_TEXT[role] });
+    const role = Sess.roleOf({ name });
+    return el('i', { class: 'rdot', style: `background:${Sess.COLOURS[role]}`, title: Sess.ROLE_TEXT[role] });
   };
 
   // The board's items by tab, each in board order: the Now half (the default), Sending or Later. Sending also holds
@@ -872,7 +896,7 @@
 
   // Board order within a tab: the poster (LOOP, IMPLEMENT, then high, med, low priority), then the index's order
   // (the item's importance, blocking, ...). The sort is stable, so the index's order holds within a role.
-  const byRole = (a, b) => H.roleRank({ name: a.from && a.from.name }) - H.roleRank({ name: b.from && b.from.name });
+  const byRole = (a, b) => Sess.roleRank({ name: a.from && a.from.name }) - Sess.roleRank({ name: b.from && b.from.name });
   // Open items in board order, for Next.
   function boardOrder() {
     const order = SECTIONS.map(([k]) => k);
@@ -891,7 +915,7 @@
   // Where an item page's back links go: the last view shown that is not an item (a board tab, Permission, Status, Manual,
   // the Hive), set by route() and showList(). An item opened straight from a link goes back to its own board tab.
   let backTo = null;
-  const VIEW_NAMES = { permission: 'Permission', issues: 'Issues', status: 'Status', manual: 'Manual', hive: 'Hive' };
+  const VIEW_NAMES = { permission: 'Permission', issues: 'Issues', status: 'Status', manual: 'Manual', get hive() { return word('tab') || 'Hive'; } };
   function backOf(row) {
     if (backTo) return backTo;
     const tab = SECTIONS.find(([k]) => k === sectionOf(row));
@@ -1449,14 +1473,14 @@
       el('div', { class: 'who' }, `measured ${u.at ? age(u.at) + ' ago' : 'never'}`));
     const groups = { blocked: [], working: [], stalled: [] };
     (st.agents || []).forEach((r) => (groups[r.state] || groups.stalled).push(r));
-    Object.values(groups).forEach((g) => g.sort((a, b) => H.roleRank(a) - H.roleRank(b)));   // LOOP, IMPLEMENT, high, med, low
+    Object.values(groups).forEach((g) => g.sort((a, b) => Sess.roleRank(a) - Sess.roleRank(b)));   // LOOP, IMPLEMENT, high, med, low
     const label = { blocked: 'Blocked', working: 'Working', stalled: 'Stalled' };
     const sections = Object.keys(groups).map((k) => el('section', { class: 'status-card' },
       el('h3', {}, `${label[k]} `, el('span', { class: 'n' }, String(groups[k].length))),
       groups[k].length ? groups[k].map((r) => el('div', { class: `agent ${r.state}` },
         el('div', { class: 'arow' },
           el('span', { class: `dot ${r.running ? 'on' : 'off'}`, title: r.running ? 'running' : 'not running' }),
-          roleDot(r.name), el('b', {}, r.name), r.loop ? el('span', { class: 'badge' }, H.ROLE_TEXT.loop) : null,
+          roleDot(r.name), el('b', {}, r.name), r.loop ? el('span', { class: 'badge' }, Sess.ROLE_TEXT.loop) : null,
           (r.idle_with_work || []).length ? el('span', { class: 'badge idle', title: `idle with work: ${r.idle_with_work.join(', ')}` }, '! idle with work') : null,
           el('span', { class: 'grow' }),
           r.context_tokens ? el('span', { class: 'who' }, `${Math.round(r.context_tokens / 1000)}k ctx`) : null,
@@ -1483,7 +1507,7 @@
   // A session's priority: high, med or low; a tap sends it (see usePriorities).
   function priorityBox(r) {
     const sent = prioSent.has(r.name);
-    const cur = H.priorityOf(r);
+    const cur = Sess.priorityOf(r);
     const msg = el('span', { class: 'who' }, sent ? 'sent: the ledger applies it within two minutes' : '');
     const btns = el('span', { class: 'switch prio' }, ['high', 'med', 'low'].map((p) => el('button', {
       class: p === cur ? 'on' : '', 'data-p': p,
@@ -1549,7 +1573,7 @@
   }
 
   // ------------------------------------------------------------ Issues tab
-  // GitHub issues of the repos the triage owl watches (state/issues.json, written by `loop issues sync`): each triaged as
+  // GitHub issues of the repos the triage session (the owl) watches (state/issues.json, written by `loop issues sync`): each triaged as
   // next release, later or a version, with easy and needs-review flags. Needs-review issues count red, like blocking
   // items. The owner's choice on an issue (a version, Reviewed, a note) is saved as issue_requests/<stamp>.json; the ledger
   // applies it within two minutes and tells the owl. Until then the issue shows "sent" and no longer counts red.
@@ -1610,7 +1634,7 @@
     }
     if (!shown.length) {
       list.append(el('p', { class: 'empty' }, rows.length ? `No issues: ${ISSUE_FILTERS[filter][0].toLowerCase()}.`
-        : 'No issues synced yet: the triage owl writes them with loop issues sync.'));
+        : `No issues synced yet: ${word('triage_agent')} writes them with loop issues sync.`));
     }
     main().replaceChildren(boardTabs('issues', boardGroups(), lastWaiting ? lastWaiting.n : 0), sw, list,
       issuesDoc ? el('p', { class: 'foot' }, `From GitHub ${new Date(issuesDoc.fetched || issuesDoc.generated).toLocaleString()}`) : null);
@@ -1650,7 +1674,7 @@
       class: v === r.triage ? 'cur' : '', 'data-v': v,
       onclick: (e) => { pick = v; [...opts.children].forEach((b) => b.classList.toggle('on', b === e.currentTarget)); },
     }, label)));
-    const text = el('textarea', { rows: 2, autocomplete: 'off', placeholder: 'A note for the owl (optional): "do it now", "close it", "ask a student".' });
+    const text = el('textarea', { rows: 2, autocomplete: 'off', placeholder: `A note for ${word('triage_short')} (optional): "do it now", "close it", "ask a student".` });
     text.value = draftGet(`issue.${r.key}`);
     text.addEventListener('input', () => draftSet(`issue.${r.key}`, text.value));
     const go = el('button', { class: 'isend', onclick: async () => {
@@ -1665,7 +1689,7 @@
       issueSent.set(r.key, { at });
       saveSent();
       draftSet(`issue.${r.key}`, null);
-      msg.textContent = 'Sent: the ledger applies it within two minutes and tells the owl.';
+      msg.textContent = `Sent: the ledger applies it within two minutes and tells ${word('triage_short')}.`;
       setTimeout(() => { if (location.hash.startsWith('#/issues')) showIssues(location.hash.split('/')[2]); }, 1200);
     } }, 'Send');
     box.append(opts, text, el('div', { class: 'row' }, go), msg);
@@ -1752,7 +1776,7 @@
     const sw = el('div', { class: 'switch' }, TASK_FILTERS.map(([k, label]) => el('button', { class: k === filter ? 'on' : '',
       onclick: () => { safeSet('loop.tasks.filter', k); showTasks(); } }, `${label} (${open.filter((t) => inFilter(t, k)).length})`)));
     const ORDER = ['doing', 'waiting', 'todo'];
-    const names = [...new Set(shown.map((t) => t.for))].sort((a, b) => H.roleRank({ name: a }) - H.roleRank({ name: b }) || a.localeCompare(b));
+    const names = [...new Set(shown.map((t) => t.for))].sort((a, b) => Sess.roleRank({ name: a }) - Sess.roleRank({ name: b }) || a.localeCompare(b));
     const states = new Map(names.map((n) => [n, T.agentState(n, rows)]));
     const card = (n) => {
       const state = states.get(n);
@@ -1768,7 +1792,7 @@
     });
     main().replaceChildren(
       el('h2', { class: 'permh' }, 'Tasks ', el('span', { class: 'n' }, String(open.length))),
-      el('p', { class: 'who' }, 'What each agent has been given to do, under what it is doing now. Queued tasks wait their turn behind the one under way; the flowers on the Hive tab are the tasks queued or under way.'),
+      el('p', { class: 'who' }, `What each agent has been given to do, under what it is doing now. Queued tasks wait their turn behind the one under way; ${word('tasks_tab')}`),
       sw,
       ...(sections.length ? sections : [el('p', { class: 'empty' }, tasks.length ? 'Nothing here.' : 'No tasks yet.')]),
       done.length ? el('details', { class: 'tdone' }, el('summary', {}, `Done in the last ${TASK_DONE_DAYS} days (${done.length})`),
@@ -2390,24 +2414,25 @@
       } }, 'Save')), st);
   }
 
-  // ------------------------------------------------------------ The hive (hive.js), drawn beside the tree
-  // From state/status.json, a comb hanging from a bough: LOOP the queen in its middle, every other session a cluster
-  // of cells, sized by its tokens since the weekly reset and lit in its role's colour; a blocked one capped with its
-  // bee sealed in, a working one's bees flying to the meadow and back, a stalled one dark. Hover (tap on a phone) a
-  // cluster for its usage, the honey in it for its current focus, a trail for its messages. Bees move with
-  // requestAnimationFrame (about 20 frames a second, only while the tab shows), and stay still for people who ask
-  // for reduced motion.
+  // ------------------------------------------------------------ The Hive tab: the theme's picture of the sessions and the tree
+  // The theme (settings.json `theme`, themes/<name>/; the contract in themes/README.md) draws the sessions from
+  // state/status.json and the growth tree beside them, and moves them. The app builds the snapshot it draws
+  // (sessions.js), writes the info line for whatever is hovered or tapped (hiveInfo, through the theme api's `show`),
+  // and the page round it: the counts, the legend (the theme's words), the animals and the growth log.
 
-  const H = window.LoopHive;
   let lastStatus = null;
   const MOOD_TEXT = { working: 'working', blocked: 'blocked: waiting on you', quiet: 'stalled or stopped' };
 
   const fmtTok = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(Math.round(n)));
+  // A session's status row (a session named only in messages.json has none: a stalled ghost).
+  const agentRow = (name) => (((lastStatus && lastStatus.agents) || []).find((a) => a && a.name === name)
+    || { name, state: 'stalled', running: false, ghost: true });
 
-  // An agent's token usage since the weekly reset (status.json agents[].week_tokens, usage.week_start).
-  function usageInfo(cl, L) {
-    const u = cl.agent.week_tokens, since = (lastStatus && lastStatus.usage || {}).week_start;
-    const all = L.clusters.reduce((s, h) => s + Number((h.agent.week_tokens || {}).total || 0), 0);
+  // An agent's token usage since the weekly reset (status.json agents[].week_tokens, usage.week_start), and its share
+  // of all the snapshot's sessions'.
+  function usageInfo(a, snap) {
+    const u = a.week_tokens, since = (lastStatus && lastStatus.usage || {}).week_start;
+    const all = snap.sessions.reduce((s, x) => s + Number(x.tokens || 0), 0);
     if (!u || !Number.isFinite(Number(u.total))) return el('div', { class: 'husage who' }, 'No token figures for this session yet.');
     const parts = [['output', u.output], ['input', u.input], ['cache writes', u.cache_write], ['cache reads', u.cache_read]]
       .filter(([, v]) => Number(v) > 0).map(([k, v]) => `${k} ${fmtTok(Number(v))}`);
@@ -2415,29 +2440,24 @@
       el('div', {}, el('b', {}, `${fmtTok(Number(u.total))} tokens`), ' since the weekly reset',
         all > 0 ? el('span', { class: 'who' }, ` · ${Math.round(100 * Number(u.total) / all)}% of all sessions'`) : null),
       parts.length ? el('div', { class: 'who' }, parts.join(' · ')) : null,
-      el('div', { class: 'who' }, [cl.agent.context_tokens ? `context now ${fmtTok(cl.agent.context_tokens)}` : null,
-        cl.agent.model ? `model ${cl.agent.model}` : null, since ? `reset ${new Date(since).toLocaleString()}` : null].filter(Boolean).join(' · ')));
+      el('div', { class: 'who' }, [a.context_tokens ? `context now ${fmtTok(a.context_tokens)}` : null,
+        a.model ? `model ${a.model}` : null, since ? `reset ${new Date(since).toLocaleString()}` : null].filter(Boolean).join(' · ')));
   }
 
-  // The honey in a cluster: what the agent is focused on now.
-  function focusInfo(cl) {
-    const a = cl.agent;
+  // A session's focus: what the agent is working on now.
+  function focusInfo(s) {
+    const a = agentRow(s.name);
     const focus = a.working_on || a.detail || a.why;
     return el('div', {},
-      el('div', { class: 'arow' }, el('b', {}, `${a.name}: current focus`), el('span', { class: `badge hmood ${cl.mood}` }, MOOD_TEXT[cl.mood])),
+      el('div', { class: 'arow' }, el('b', {}, `${a.name}: current focus`), el('span', { class: `badge hmood ${s.mood}` }, MOOD_TEXT[s.mood])),
       el('div', { class: 'adetail hfocus' }, focus || 'Nothing reported yet.'),
       a.why && a.why !== focus ? el('div', { class: 'awhy' }, a.why) : null,
       a.updated ? el('div', { class: 'who' }, `last active ${age(a.updated)} ago`) : null);
   }
 
-  // The sky's usage figure (state/usage.json with `stale` added, see scene.js skyOf) and the meadow's flowers, the tasks
-  // queued for the agents (status.json usage.food: {total, per_session}), set by showTree.
+  // The sky's usage figure (state/usage.json with `stale` added, see sessions.js skyOf) and the tasks queued for the
+  // agents (status.json usage.food: {total, per_session}), set by showTree.
   let skyUsage = null, food = null;
-  // Escape closes the Hive tab's pinned info line (hiveEscape, set by showTree).
-  let hiveEscape = null;
-  document.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && hiveEscape && location.hash.startsWith('#/hive')) hiveEscape();
-  });
   // Idle with work (status.json idle_with_work): its tasks, and when the maintainer was told.
   let taskTitles = new Map(), allTasks = [];
   const hhmm = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
@@ -2445,77 +2465,58 @@
     el('b', {}, '! Idle with work: '), a.idle_with_work.map((id) => `${id} ${taskTitles.get(id) || ''}`.trim()).join('; '),
     el('div', { class: 'who' }, a.maintenance_alerted ? `Maintenance alerted at ${hhmm(a.maintenance_alerted)}` : 'Maintenance not alerted yet',
       ' · ', el('a', { href: '#/tasks' }, 'The task list'))));
-  // The maintainer's guard bee (hive.js L.guard, from status.json usage.maintainer): who it is working with, why,
-  // since when and how the ledger knows, and its tasks under way.
+  // The maintainer (status.json usage.maintainer): who it is working with, why, since when and how the ledger knows,
+  // and its tasks under way.
   const GUARD_SOURCE = { said: 'it said so (loop maintenance at)', message: 'its last message', task: 'the last task it added',
     alert: 'the last idle alert it was sent', default: 'nothing recent: it waits at LOOP' };
-  function guardInfo(bt) {
-    const a = bt.agent, doing = allTasks.filter((t) => t.for === a.name && t.status === 'doing');
+  const moodBadge = (a) => (a.state ? el('span', { class: `badge hmood ${Sess.moodOf(a)}` }, MOOD_TEXT[Sess.moodOf(a)]) : null);
+  function guardInfo() {
+    const mt = (lastStatus && lastStatus.usage && lastStatus.usage.maintainer) || {};
+    const a = mt.name ? agentRow(mt.name) : null;
+    if (!a) return null;
+    const doing = allTasks.filter((t) => t.for === a.name && t.status === 'doing');
     return el('div', {},
-      el('div', { class: 'arow' }, el('b', {}, a.name), a.state ? el('span', { class: `badge hmood ${H.moodOf(a)}` }, MOOD_TEXT[H.moodOf(a)]) : null,
-        el('span', { class: 'who' }, ' · the maintainer, a guard bee')),
-      el('div', { class: 'adetail guardat' }, `Working with ${bt.at || H.ROLE_TEXT.loop}`, bt.why ? `: ${bt.why}` : ''),
-      el('div', { class: 'who' }, `From ${GUARD_SOURCE[bt.source] || 'the ledger'}`, bt.since ? `, ${age(bt.since)} ago` : ''),
+      el('div', { class: 'arow' }, el('b', {}, a.name), moodBadge(a), el('span', { class: 'who' }, ` · ${word('maintainer')}`)),
+      el('div', { class: 'adetail guardat' }, `Working with ${mt.at || Sess.ROLE_TEXT.loop}`, mt.why ? `: ${mt.why}` : ''),
+      el('div', { class: 'who' }, `From ${GUARD_SOURCE[mt.source] || 'the ledger'}`, mt.since ? `, ${age(mt.since)} ago` : ''),
       doing.length ? el('div', { class: 'alinks' }, 'Doing: ', doing.map((t) => `${t.id} ${t.title}`).join('; ')) : null,
       a.why ? el('div', { class: 'awhy' }, a.why) : null);
   }
-  // GOD's hummingbird (hive.js L.badger): what it is, its latest profile, its open questions and other open entries
-  // (H.godEntries over index.json) and its tasks under way.
-  function badgerInfo(bd) {
-    const a = bd.agent, g = H.godEntries(index.items, a.name), doing = allTasks.filter((t) => t.for === a.name && t.status === 'doing');
+  // GOD (the snapshot's profiler): what it is, its latest profile, its open questions and other open entries
+  // (Sess.godEntries over index.json) and its tasks under way.
+  function badgerInfo(name) {
+    const a = agentRow(name), g = Sess.godEntries(index.items, a.name), doing = allTasks.filter((t) => t.for === a.name && t.status === 'doing');
     const link = (it) => el('a', { href: `#/item/${it.id}`, class: 'alink' + (it.blocking_now ? ' blocking' : '') }, el('b', {}, it.id), ` ${(it.title || '').slice(0, 80)}`);
     return el('div', {},
-      el('div', { class: 'arow' }, el('b', {}, a.name), a.state ? el('span', { class: `badge hmood ${H.moodOf(a)}` }, MOOD_TEXT[H.moodOf(a)]) : null,
-        el('span', { class: 'who' }, ' · GOD, the hummingbird: profiles the agent setup and asks two ideas a day')),
+      el('div', { class: 'arow' }, el('b', {}, a.name), moodBadge(a), el('span', { class: 'who' }, ` · ${word('profiler')}`)),
       el('div', { class: 'alinks badgerprofile' }, 'Latest profile: ', g.profile ? link(g.profile) : 'none posted yet'),
       el('div', { class: 'alinks badgerqs' }, g.questions.length ? ['Open questions: ', ...g.questions.map(link)] : 'No open questions'),
       g.open.length ? el('div', { class: 'alinks' }, 'Also open: ', ...g.open.map(link)) : null,
       doing.length ? el('div', { class: 'alinks' }, 'Doing: ', doing.map((t) => `${t.id} ${t.title}`).join('; ')) : null,
       a.updated ? el('div', { class: 'who' }, `last active ${age(a.updated)} ago`) : null);
   }
-  // The triage owl (hive.js L.owl): what it is, the Issues tab's counts, its open entries and tasks under way.
-  function owlInfo(ow) {
-    const a = ow.agent, c = (issuesDoc && issuesDoc.counts) || {};
+  // The triage owl (the snapshot's triage): what it is, the Issues tab's counts, its open entries and tasks under way.
+  function owlInfo(name) {
+    const a = agentRow(name), c = (issuesDoc && issuesDoc.counts) || {};
     const doing = allTasks.filter((t) => t.for === a.name && t.status === 'doing');
     const mine = index.items.filter((it) => it.from && it.from.name === a.name && isOpen(it));
     const link = (it) => el('a', { href: `#/item/${it.id}`, class: 'alink' + (it.blocking_now ? ' blocking' : '') }, el('b', {}, it.id), ` ${(it.title || '').slice(0, 80)}`);
     return el('div', {},
-      el('div', { class: 'arow' }, el('b', {}, a.name), a.state ? el('span', { class: `badge hmood ${H.moodOf(a)}` }, MOOD_TEXT[H.moodOf(a)]) : null,
-        el('span', { class: 'who' }, ' · issue triage, the spider on its web: sorts GitHub issues into the next release or a later version')),
+      el('div', { class: 'arow' }, el('b', {}, a.name), moodBadge(a), el('span', { class: 'who' }, ` · ${word('triage')}`)),
       el('div', { class: 'alinks owlissues' }, el('a', { href: '#/issues', class: 'alink' + (c.needs_review ? ' blocking' : '') },
         issuesDoc ? `${c.needs_review || 0} need your review, ${c.untriaged || 0} untriaged, ${c.open || 0} open` : 'No issues synced yet'), ' · Issues tab'),
       mine.length ? el('div', { class: 'alinks' }, 'Open entries: ', ...mine.map(link)) : null,
       doing.length ? el('div', { class: 'alinks' }, 'Doing: ', doing.map((t) => `${t.id} ${t.title}`).join('; ')) : null,
       a.updated ? el('div', { class: 'who' }, `last active ${age(a.updated)} ago`) : null);
   }
-  // When the guard has moved to another session since this device last drew it (loop.tree.guard: {at, x, y}), it
-  // walks across the comb from there (4 blocks a second, facing its way).
-  function walkGuard(view) {
-    const g = view.querySelector('.guard');
-    if (!g) return;
-    const { at, x, y, s } = { at: g.dataset.at, x: +g.dataset.x, y: +g.dataset.y, s: +g.dataset.s };
-    let from = null;
-    try { from = JSON.parse(safeGet('loop.tree.guard') || 'null'); } catch (e) { /* unreadable: no walk */ }
-    safeSet('loop.tree.guard', JSON.stringify({ at, x, y }));
-    if (!from || from.at === at || !Number.isFinite(from.x) || !Number.isFinite(from.y) || Math.hypot(from.x - x, from.y - y) < 0.5
-      || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const dir = x < from.x ? -1 : 1;
-    const pose = (bx, by) => `translate(${bx}px, ${by}px) scale(${dir * s}, ${s})`;
-    g.style.transform = pose(from.x, from.y);
-    g.getBoundingClientRect();                       // start from there before the transition
-    g.style.transition = `transform ${Math.min(12, Math.max(2, Math.hypot(from.x - x, from.y - y) / 4)).toFixed(1)}s linear`;
-    g.style.transform = pose(x, y);
-    g.addEventListener('transitionend', () => { g.style.transition = ''; g.style.transform = ''; }, { once: true });
-  }
   const foodLine = (fd) => el('div', { class: 'ausage food' },
     fd && fd.total ? `${fd.total} task${fd.total === 1 ? '' : 's'} queued for the agents (${Object.entries(fd.per_session || {}).map(([n, k]) => `${n} ${k}`).join(', ')})`
       : 'Nothing queued: give them something to do',
-    el('div', { class: 'who' }, 'The flowers on the meadow are the agents\' tasks, to do or under way, each in the colour of the session it is for. ',
-      el('a', { href: '#/tasks' }, 'The task list')));
+    el('div', { class: 'who' }, `${word('tasks')} `, el('a', { href: '#/tasks' }, 'The task list')));
   const resetsText = (r) => String(r || '').replace(/\s*\(.*\)$/, '').replace(',', '');
   // The sun's (by night the moon's or the lamp's) panel: every usage figure the loop has.
   function skyInfo() {
-    const u = skyUsage, sk = SC.skyOf(u);
+    const u = skyUsage, sk = Sess.skyOf(u);
     if (!u) return el('div', {}, el('b', {}, 'Usage'), el('div', { class: 'who' }, 'No weekly figure from the usage guard yet.'));
     const limits = ((lastStatus && lastStatus.usage && lastStatus.usage.limits) || []);
     const row = (k, v, cls) => el('div', { class: 'srow' + (cls ? ` ${cls}` : '') }, el('span', { class: 'who' }, k), ' ', v);
@@ -2524,36 +2525,39 @@
         u.stale ? `Weekly usage unknown (last ${Math.round(u.pct)}%, ${age(new Date(u.at * 1000).toISOString())} ago)` : `Weekly usage ${Math.round(u.pct)}%`,
         u.resets ? ` · resets ${resetsText(u.resets)}` : ''),
       limits.length ? el('div', { class: 'slimits' }, limits.map((l) => row(l.name, `${l.pct}%${l.resets ? ` · resets ${resetsText(l.resets)}` : ''}`, 'session'))) : null,
-      row('Hold', u.held ? 'on: messages, answers and papers wait for the reset (Urgent ones still go)' : `off (it starts at ${SC.SUN_PCT}%)`),
+      row('Hold', u.held ? 'on: messages, answers and papers wait for the reset (Urgent ones still go)' : `off (it starts at ${Sess.SUN_PCT}%)`),
       row('Guard', u.override ? 'overridden (usage-guard off): sessions run past the limit' : 'on'),
       row('Woken by Urgent messages', (u.woken || []).length ? u.woken.join(', ') : 'none'),
       el('div', { class: 'who' }, sk.night ? (sk.lamp ? 'Night, with a lamp lit: the guard is overridden or an Urgent message went out.' : 'Night: usage is held until the weekly reset.')
-        : `The sun rises at 0% on the left and sets at ${SC.SUN_PCT}% on the right; night after that. The cloud is the 5-hour usage: `
+        : `The sun rises at 0% on the left and sets at ${Sess.SUN_PCT}% on the right; night after that. The cloud is the 5-hour usage: `
           + 'beside the sun at 0%, covering it at 100%, the sky darker as it fills.'));
   }
-  function clusterInfo(cl, L, tapped) {
-    const a = cl.agent;
+  // A session (s: the snapshot's): its mood, role, sleep, queued tasks (the director's), usage, what it waits on, its
+  // focus and entries, and its message box.
+  function clusterInfo(s, snap, tapped) {
+    const a = agentRow(s.name);
     const titles = new Map(index.items.map((x) => [x.id, x.title]));
     const link = (id, title) => el('a', { href: `#/item/${id}`, class: 'alink' }, el('b', {}, id), title ? ` ${String(title).slice(0, 80)}` : '');
+    const director = s.role === 'loop';
     return el('div', {},
-      el('div', { class: 'arow' }, el('b', {}, a.name), el('span', { class: `badge hmood ${cl.mood}` }, MOOD_TEXT[cl.mood]),
-        el('span', { class: 'who' }, cl.kind === 'queen' ? ` · the queen (${H.ROLE_TEXT.loop})` : ` · ${H.ROLE_TEXT[cl.role]} cluster`)),
-      cl.asleep != null ? el('div', { class: 'who hsleep' }, cl.asleep ? 'Asleep: the usage hold is on until the reset.'
+      el('div', { class: 'arow' }, el('b', {}, a.name), el('span', { class: `badge hmood ${s.mood}` }, MOOD_TEXT[s.mood]),
+        el('span', { class: 'who' }, ` · ${director ? word('director') : word('session', { role: Sess.ROLE_TEXT[s.role] })}`)),
+      s.asleep != null ? el('div', { class: 'who hsleep' }, s.asleep ? 'Asleep: the usage hold is on until the reset.'
         : 'Awake: woken by an urgent message, while its session works.') : null,
-      cl.kind === 'queen' ? foodLine(food) : null,
+      director ? foodLine(food) : null,
       idleLine(a),
-      L ? usageInfo(cl, L) : null,
-      a.items && a.items.length ? el('div', { class: 'alinks' }, cl.mood === 'blocked' ? 'Waiting on: ' : 'Will need: ',
+      usageInfo(a, snap),
+      a.items && a.items.length ? el('div', { class: 'alinks' }, s.mood === 'blocked' ? 'Waiting on: ' : 'Will need: ',
         a.items.map((id) => link(id, titles.get(id)))) : null,
       a.why && !(a.items && a.items.length) ? el('div', { class: 'awhy' }, a.why) : null,
-      a.working_on ? el('div', { class: 'adetail' }, el('span', { class: 'who' }, cl.mood === 'working' ? 'Working on: ' : 'Last: '), a.working_on) : null,
+      a.working_on ? el('div', { class: 'adetail' }, el('span', { class: 'who' }, s.mood === 'working' ? 'Working on: ' : 'Last: '), a.working_on) : null,
       (a.recent || []).length ? el('details', { class: 'arecent' }, el('summary', {}, `Its entries (${a.recent.length})`),
         el('div', { class: 'alinks' }, a.recent.map((x) => link(x.id, x.title)))) : null,
       el('div', { class: 'who' }, a.updated ? `last active ${age(a.updated)} ago` : ''),
       a.job ? messageBox(a, tapped) : null);
   }
 
-  // A path's messages, newest first, one at a time: ◀ steps back to older ones, ▶ forward again.
+  // A pair's messages (Sess.pathMessages), newest first, one at a time: ◀ steps back to older ones, ▶ forward again.
   function pathInfo(pa) {
     const box = el('div', {});
     let k = 0;
@@ -2573,145 +2577,48 @@
     return box;
   }
 
-  let beesFrame = 0;
-  function animateBees(view, clusters, paths) {
-    cancelAnimationFrame(beesFrame);
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const bees = [...view.querySelectorAll('.bee:not([data-still])')].map((g) => ({ g, cl: g.dataset.p != null ? paths[+g.dataset.p] : clusters[+g.dataset.c], k: +g.dataset.a }));
-    if (!bees.length) return;
-    let last = 0;
-    const step = (now) => {
-      if (!view.isConnected) return;
-      beesFrame = requestAnimationFrame(step);
-      if (now - last < 50 || document.hidden) return;
-      last = now;
-      for (const a of bees) a.g.setAttribute('transform', H.beePose(H.beeAt(a.cl, a.k, now / 1000)));
-    };
-    beesFrame = requestAnimationFrame(step);
+  // What the Hive tab shows now (set by showTree): its info line, the growth state, the snapshot and messages.json.
+  let hiveNow = null;
+  // The info for a theme's target (themes/README.md, "Targets"), or null when there is none.
+  function hiveInfo(t, tapped) {
+    const h = hiveNow, byName = (n) => h.snap.sessions.find((s) => s.name === n);
+    switch (t.kind) {
+      case 'session': return byName(t.name) ? clusterInfo(byName(t.name), h.snap, tapped) : null;
+      case 'focus': return byName(t.name) ? focusInfo(byName(t.name)) : null;
+      case 'messages': return pathInfo(Sess.pathMessages(h.msgs, t.a, t.b));
+      case 'maintainer': return h.snap.maintainer ? guardInfo() : null;
+      case 'profiler': return h.snap.profiler ? badgerInfo(h.snap.profiler.name) : null;
+      case 'triage': return h.snap.triage ? owlInfo(h.snap.triage.name) : null;
+      case 'usage': return skyInfo();
+      case 'tree': return growthInfo(h.state, t.part, t.id, t.branch);
+      default: return null;
+    }
   }
-
-  // ------------------------------------------------------------ Hive tab: the hive and the growth tree beside it (scene.js)
-  // One drawing: the sessions' comb hangs from a bough over a meadow, and the tree stands on the meadow to its right.
-  // The view is a camera over it (sceneCam, in the hive's blocks; kept across
-  // redraws until Reset): Ctrl+wheel or a trackpad pinch zooms toward the pointer, a mouse drag pans, Shift+wheel
-  // (or a sideways swipe) pans sideways; on a phone two fingers pinch and pan, and one finger scrolls the page.
-  // It opens on the hive, the meadow and the trunk's foot; the rest of the tree is above, a drag (or "Whole tree") away.
-
-  const SC = window.LoopScene;
-  let treePinnedAgent = null;                   // the agent whose cluster was tapped last (kept across redraws)
-  let sceneCam = null, sceneDraw = null;
-  let sdrag = null, sdragged = false;           // a mouse drag in progress, and whether the last one moved
-  window.addEventListener('pointermove', (ev) => {
-    if (!sdrag) return;
-    if (Math.abs(ev.clientX - sdrag.x0) + Math.abs(ev.clientY - sdrag.y0) > 4) sdrag.moved = true;
-    sdrag.pan(ev.clientX - sdrag.x, ev.clientY - sdrag.y);
-    sdrag.x = ev.clientX; sdrag.y = ev.clientY;
+  // What the app hands a theme (themes/README.md, "The api"). show(target, tapped): the info line for target (null: back
+  // to the hint), true when there is one. growth: the tree's drawing kit. store: this device's storage, the theme's own keys.
+  const themeApi = Object.freeze({
+    show(t, tapped) {
+      const h = hiveNow;
+      if (!h || !h.info.isConnected) return false;
+      if (!t) {
+        h.info.classList.remove('on');
+        h.info.replaceChildren(el('span', { class: 'who' }, word('hint')));
+        return true;
+      }
+      const body = hiveInfo(t, !!tapped);
+      if (!body) return false;
+      h.info.replaceChildren(body);
+      h.info.classList.add('on');
+      return true;
+    },
+    growth: Object.freeze({ parts: G.parts, layout: G.layout, treeScale: G.treeScale, rng: G.rng, GULL: G.GULL, BIRD_INK: G.BIRD_INK, GULL_FILL: G.GULL_FILL }),
+    store: Object.freeze({
+      get: (key) => safeGet(`loop.theme.${look.name}.${key}`),
+      set: (key, value) => safeSet(`loop.theme.${look.name}.${key}`, value),
+    }),
   });
-  window.addEventListener('pointerup', () => { sdragged = !!(sdrag && sdrag.moved); sdrag = null; });
-  window.addEventListener('resize', () => { if (sceneDraw) sceneDraw(); });
-
-  function sceneViewer(sc, show) {
-    const view = el('div', { class: 'gview scene' });
-    view.innerHTML = sc.svg;
-    const svgEl = view.querySelector('svg');
-    svgEl.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-    const size = () => ({ W: view.clientWidth || 1, H: view.clientHeight || 1 });
-    const sprout = svgEl.querySelector('.sprout');
-    // The closest zoom: 12 blocks across, or a small (young) tree's own frame, so it can be seen up close.
-    const narrowest = () => Math.min(12, 0.9 * (sc.tree.x1 - sc.tree.x0));
-    const widest = () => { const { W, H } = size(); return 1.1 * Math.max(sc.box.x1 - sc.box.x0, (sc.box.y1 - sc.box.y0) * W / H); };
-    // A box shown whole: centred across, its foot at the view's foot.
-    const frame = (b) => {
-      const { W, H } = size();
-      const w = Math.min(widest(), Math.max(b.x1 - b.x0, (b.y1 - b.y0) * W / H));
-      return { x: (b.x0 + b.x1) / 2 - w / 2, y: b.y1 - w * H / W, w };
-    };
-    const draw = () => {
-      if (!view.isConnected) return;
-      const { W, H } = size(), b = sc.box, c = sceneCam;
-      c.w = Math.max(narrowest(), Math.min(widest(), c.w));
-      const h = c.w * H / W;
-      // Across: inside the scene, or centred on it when wider. Up and down: never below the meadow's ground, and the
-      // top no higher than the tree's unless the view is taller than the scene.
-      c.x = c.w >= b.x1 - b.x0 ? (b.x0 + b.x1 - c.w) / 2 : Math.max(b.x0, Math.min(b.x1 - c.w, c.x));
-      c.y = Math.max(Math.min(b.y0, b.y1 - h), Math.min(b.y1 - h, c.y));
-      svgEl.setAttribute('viewBox', [c.x, c.y, c.w, h].map((v) => Math.round(v * 100) / 100).join(' '));
-      // A young tree's marker ("tree: 7 cm ↓", ~12 blocks wide) points it out in the default view; zoomed in, the tree is seen.
-      if (sprout) sprout.style.display = c.w < 20 ? 'none' : '';
-    };
-    const zoomAt = (k, px, py) => {               // k > 1 zooms in, about the point (px, py) of the view
-      const { W, H } = size(), c = sceneCam;
-      if (px == null) { px = W / 2; py = H / 2; }
-      const u = c.w / W, wx = c.x + px * u, wy = c.y + py * u;
-      c.w = Math.max(narrowest(), Math.min(widest(), c.w / k));
-      c.x = wx - px * c.w / W; c.y = wy - py * c.w / W;
-      draw();
-    };
-    const pan = (dx, dy) => { const u = sceneCam.w / size().W; sceneCam.x -= dx * u; sceneCam.y -= dy * u; draw(); };
-    const at = (ev) => { const r = view.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
-    view.addEventListener('wheel', (ev) => {
-      const px = ev.deltaMode === 1 ? 40 : ev.deltaMode === 2 ? 400 : 1;
-      if (ev.ctrlKey) { ev.preventDefault(); zoomAt(Math.exp(-ev.deltaY * px * 0.0025), ...at(ev)); }
-      else if (ev.shiftKey) { ev.preventDefault(); pan(-(ev.deltaX || ev.deltaY) * px, 0); }
-      else if (Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) { ev.preventDefault(); pan(-ev.deltaX * px, 0); }
-    }, { passive: false });
-    view.addEventListener('pointerdown', (ev) => {
-      if (ev.pointerType !== 'mouse' || ev.button !== 0) return;
-      sdrag = { x0: ev.clientX, y0: ev.clientY, x: ev.clientX, y: ev.clientY, moved: false, pan };
-    });
-    let pinch = null;                              // two fingers: their midpoint and spread on the last move
-    const fingers = (ev) => {
-      const r = view.getBoundingClientRect(), [a, b] = ev.touches;
-      return { x: (a.clientX + b.clientX) / 2 - r.left, y: (a.clientY + b.clientY) / 2 - r.top,
-        d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1 };
-    };
-    const touch = (ev) => {
-      if (ev.touches.length !== 2) { pinch = null; return; }
-      ev.preventDefault();
-      const p = fingers(ev);
-      if (pinch) { zoomAt(p.d / pinch.d, p.x, p.y); pan(p.x - pinch.x, p.y - pinch.y); }
-      pinch = p;
-    };
-    for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) view.addEventListener(t, touch, { passive: false });
-    // A young tree's papers are a few pixels wide on screen: off any target, or on the sky's (the sun's tap box, with
-    // its cloud, can reach the tree's side), the nearest tree target within REACH px (a finger's or a pointer's
-    // width) is picked. The hive's targets keep their taps (the comb hangs in front of the tree's branches), and so
-    // does the young tree's marker (it zooms to the tree).
-    const pick = (ev) => {
-      const direct = ev.target.closest('[data-k]');
-      if (direct && (direct.dataset.k === 'sprout' || direct.closest('.tree, .hive'))) return direct;
-      const reach = ev.pointerType === 'mouse' ? 12 : 22;
-      let best = null, bd = reach;
-      svgEl.querySelectorAll('.tree .hits [data-k]').forEach((n) => {
-        const b = n.getBoundingClientRect();
-        const d = Math.hypot(Math.max(b.left - ev.clientX, 0, ev.clientX - b.right), Math.max(b.top - ev.clientY, 0, ev.clientY - b.bottom));
-        if (d <= bd) { best = n; bd = d; }
-      });
-      return best || direct;
-    };
-    svgEl.addEventListener('pointermove', (ev) => { if (ev.pointerType === 'mouse') show(pick(ev)); });
-    svgEl.addEventListener('click', (ev) => {
-      if (sdragged) { sdragged = false; return; }
-      const t = pick(ev);
-      if (t && t.dataset.k === 'sprout') { goto(sc.tree); return; }     // a young tree's marker: zoom to the tree
-      show(t, true);
-    });
-    const goto = (b) => { sceneCam = frame(b); draw(); };
-    const zoom = el('div', { class: 'gzoom' },
-      el('button', { class: 'ghost', title: 'zoom in', onclick: () => zoomAt(1.5) }, '+'),
-      el('button', { class: 'ghost', title: 'zoom out', onclick: () => zoomAt(1 / 1.5) }, '−'),
-      el('button', { class: 'ghost', title: 'the whole tree', onclick: () => goto(sc.tree) }, 'Whole tree'),
-      el('button', { class: 'ghost', title: 'back to the hive and the trunk', onclick: () => goto(sc.home) }, 'Reset'));
-    // The view fills the screen below its top (at least 260 px); the camera starts on the hive.
-    const start = () => {
-      const top = view.getBoundingClientRect().top + window.scrollY;
-      view.style.height = `${Math.max(260, Math.round(window.innerHeight - top - 10))}px`;
-      if (!sceneCam) sceneCam = frame(sc.home);
-      draw();
-    };
-    sceneDraw = start;
-    return { el: el('div', { class: 'gwrap' }, view, zoom), view, start };
-  }
+  // The element the theme is mounted in, kept across redraws so the theme keeps its camera: {name, theme, el}.
+  let hiveHost = null;
 
   async function showTree() {
     await useTree();
@@ -2719,87 +2626,49 @@
     const [st, msgs, gu] = await Promise.all([has('state/status.json') ? getJSON('state/status.json').catch(() => null) : null,
       has('state/messages.json') ? getJSON('state/messages.json').catch(() => null) : null,
       has('state/usage.json') ? getJSON('state/usage.json').catch(() => null) : null,
-      index.items.length ? null : refreshIndex(), loadMine(), loadIssues()]);
+      index.items.length ? null : refreshIndex(), loadMine(), loadIssues(), useTheme()]);
     lastStatus = st;
     const agents = (st && st.agents) || [];
     const state = growthState();
     const redraw = () => showTree();
-    const hint = 'Tap or hover the sun or moon (usage), the trunk (the topics you have read), a branch (its papers), an animal, a bird (a deadline), a cluster of cells (its session\'s usage), the honey in it (its focus) or a trail (its messages).';
-    const info = el('div', { class: 'ginfo hinfo' }, el('span', { class: 'who' }, hint));
     const names = safeGet('loop.tree.names') === '1';
     // The sky is the weekly usage (the usage guard's figure, published by `loop status`; faded when over 2 h old): the sun
     // by day, night while held or past 95%, a lamp when the guard is overridden or an Urgent message woke a session.
     skyUsage = gu && gu.pct != null ? { ...gu, stale: Date.now() / 1000 - gu.at > 2 * 3600 } : null;
-    const sky = SC.skyOf(skyUsage), night = sky.night;
+    const sky = Sess.skyOf(skyUsage);
     if (tree.paths.has('state/tasks.json')) {
       allTasks = await getJSON('state/tasks.json').catch(() => []);
       taskTitles = new Map(allTasks.map((t) => [t.id, t.title]));
     }
-    // The meadow's flowers are the tasks queued for the agents (the ledger's task list, published by `loop status`).
+    // The tasks queued for the agents (the ledger's task list, published by `loop status`).
     food = (st && st.usage && st.usage.food) || null;
-    // The 5-hour usage (status.json usage.limits "Session") is a cloud over the sun; the sky turns overcast as it fills.
+    // The 5-hour usage (status.json usage.limits "Session").
     const session = ((st && st.usage && st.usage.limits) || []).find((l) => /session|5.?h/i.test(l.name || '')) || null;
-    const sc = SC.scene(state, agents, { messages: msgs, branchNames: names, t: performance.now() / 1000, usage: skyUsage, food, session,
-      maintainer: (st && st.usage && st.usage.maintainer) || null });
-    const L = sc.L;
-    // Hover or tap: the info line. Every segment of the same paper lights up. A tap pins it, so the mouse can cross
-    // the scene to its buttons; a tap on open ground unpins it.
-    let shown = null, pinned = false;
-    const show = (t, tapped) => {
-      if (pinned && !tapped) return;
-      if (tapped) treePinnedAgent = t && t.dataset.k === 'cluster' ? (L.clusters[+t.dataset.i] || {}).agent?.name || null : null;
-      if (!t && tapped) {                           // a tap on open ground clears the info line
-        shown = null; pinned = false;
-        viewer.view.querySelectorAll('.hits .on').forEach((n) => n.classList.remove('on'));
-        info.classList.remove('on');
-        info.replaceChildren(el('span', { class: 'who' }, hint));
-        return;
-      }
-      if (!t || (t === shown && !tapped)) return;
-      const k = t.dataset.k, i = t.dataset.i;
-      const tree_ = ['seg', 'branch', 'creature', 'bird'].includes(k);
-      const body = k === 'sky' ? skyInfo() : tree_ ? growthInfo(state, k, i, t.dataset.b)
-        : k === 'path' ? pathInfo(L.paths[+i]) : k === 'guard' ? guardInfo(L.guard) : k === 'badger' ? badgerInfo(L.badger) : k === 'owl' ? owlInfo(L.owl) : k === 'honey' ? focusInfo(L.clusters[+i]) : k === 'cluster' ? clusterInfo(L.clusters[+i], L, !!tapped) : null;
-      if (!body) return;
-      shown = t; pinned = !!tapped;
-      viewer.view.querySelectorAll('.hits .on').forEach((n) => n.classList.remove('on'));
-      const lit = t.dataset.b === 'trunk' && (k === 'seg' || k === 'branch') ? '.hits [data-b="trunk"]'      // the whole trunk
-        : k === 'seg' ? `.hits [data-k="seg"][data-i="${CSS.escape(i)}"]:not([data-b="trunk"])` : null;   // the paper, on the branches
-      (lit ? viewer.view.querySelectorAll(lit) : [t]).forEach((n) => n.classList.add('on'));
-      info.replaceChildren(body);
-      info.classList.add('on');
-    };
-    const viewer = sceneViewer(sc, show);
-    hiveEscape = () => show(null, true);
+    const snap = Sess.snapshot({ agents, messages: msgs, food, maintainer: (st && st.usage && st.usage.maintainer) || null,
+      usage: skyUsage, session, tree: state, branchNames: names });
+    if (!look.theme) {
+      main().replaceChildren(el('p', { class: 'warn' }, `The Hive tab cannot be drawn: ${look.error}`));
+      return;
+    }
+    const info = el('div', { class: 'ginfo hinfo' }, el('span', { class: 'who' }, word('hint')));
+    hiveNow = { info, state, snap, msgs };
     const box = el('input', { type: 'checkbox' });
     box.checked = names;
     box.addEventListener('change', () => { safeSet('loop.tree.names', box.checked ? '1' : null); redraw(); });
     const stat = (k, v) => el('div', { class: 'gstat' }, el('b', {}, v), el('span', {}, k));
-    const moods = ['blocked', 'working', 'quiet'].map((m) => [m, agents.filter((a) => H.moodOf(a) === m).length]);
+    const moods = ['blocked', 'working', 'quiet'].map((m) => [m, agents.filter((a) => Sess.moodOf(a) === m).length]);
     const head = el('section', { class: 'ghead' },
       stat('stage', state.stage), stat('tall', metres(state.height)),
       stat(`day${state.streak === 1 ? '' : 's'} in a row`, String(state.streak)),
       stat('multiplier now', `${state.mult.toFixed(1)}x`),
       stat('papers', String(state.papers.length)), stat('leaves', String(state.leaves.length)),
       ...(agents.length ? moods.map(([m, n]) => stat(m === 'quiet' ? 'stalled' : m, String(n))) : []));
-    const legend = el('div', { class: 'hlegend' },
-      el('span', {}, el('b', {}, 'Lit cells'), ' ', ...H.ROLE_ORDER.filter((r) => r !== 'loop').map((r) =>
-        el('span', { class: 'hlight' }, el('i', { style: `background:${H.LIGHTS[r]}` }), H.ROLE_TEXT[r]))),
-      el('span', {}, el('b', {}, 'Size'), ' tokens since the weekly reset'), el('span', {}, el('b', {}, 'Capped'), ' blocked on you: the bee sealed in under wax'),
-      el('span', {}, el('b', {}, 'Bees flying'), ' working'), el('span', {}, el('b', {}, 'Dark'), ' stalled'),
-      el('span', {}, el('b', {}, 'Queen'), ` ${H.ROLE_TEXT.loop}, in the middle of the comb`),
-      el('span', {}, el('b', {}, 'Flowers'), ' the tasks queued for the agents, each in its session\'s colour'),
-      el('span', {}, el('b', {}, 'Honey'), ' in a session\'s cells: its focus'),
-      el('span', {}, el('b', {}, 'Trails'), ` messages between them (last 50); gold ones are with ${H.ROLE_TEXT.loop}`),
-      el('span', {}, el('b', {}, '!'), ' idle with work: a task to do, neither working nor blocked (the maintainer is told)'),
-      L.guard ? el('span', {}, el('b', {}, 'Guard bee'), ' the maintainer, under the session it is working with') : null,
-      L.badger ? el('span', {}, el('b', {}, 'Hummingbird'), ' GOD, at the left: its profile of the agent setup and its questions') : null,
-      L.owl ? el('span', {}, el('b', {}, 'Spider'), ' the issue triage agent, on its web under the bough: GitHub issues to triage and those needing your review') : null,
-      el('span', {}, el('b', {}, 'Birds'), ' deadlines: nearer and bigger as they come due; a passed one is a crow in the tree'),
-      el('span', {}, el('b', {}, 'Sun'), ` weekly usage, rising at 0% on the left and setting at ${SC.SUN_PCT}% on the right`),
-      night ? el('span', {}, el('b', {}, 'Night'), sky.held ? ' usage held until the reset: z\'s asleep; an urgent message wakes its agent'
-        : ` over ${SC.SUN_PCT}% of the weekly usage`) : null,
-      sky.lamp ? el('span', {}, el('b', {}, 'Lamp'), ' the guard is overridden or an Urgent message went out') : null);
+    // The theme's legend: the entries for the parts the picture has now.
+    const flags = { maintainer: !!snap.maintainer, profiler: !!snap.profiler, triage: !!snap.triage, held: sky.held,
+      night_unheld: sky.night && !sky.held, lamp: sky.lamp };
+    const legend = el('div', { class: 'hlegend' }, ThemeLoad.legendOf(look.vocab, flags).map((e) => el('span', {}, el('b', {}, e.term),
+      ...(e.roles ? [' ', ...Sess.ROLE_ORDER.filter((r) => r !== 'loop').map((r) =>
+        el('span', { class: 'hlight' }, el('i', { style: `background:${Sess.COLOURS[r]}` }), Sess.ROLE_TEXT[r]))] : [` ${ThemeLoad.fill(e.text, { director: Sess.ROLE_TEXT.loop, sunset: Sess.SUN_PCT })}`]))));
     const log = el('ol', { class: 'glog' }, state.events.slice(0, 40).map(growthEvent));
     const more = state.events.length > 40 ? el('button', { class: 'link', onclick: () => {
       log.replaceChildren(...state.events.map(growthEvent)); more.remove();
@@ -2808,21 +2677,23 @@
       ? el('details', { class: 'pextra ganimals', open: state.creatures.some((c) => !c.name) ? true : null },
         el('summary', {}, `Animals (${state.creatures.length})`), ...state.creatures.map((c) => creatureBox(c, redraw)))
       : el('p', { class: 'who' }, 'Animals arrive when a Write entry is ticked Submitted.');
-    main().replaceChildren(head,
+    // A new theme (or the first draw) mounts in a new host; the same theme updates in place, keeping its camera.
+    const fresh = !hiveHost || hiveHost.name !== look.name;
+    if (fresh) {
+      if (hiveHost) hiveHost.theme.unmount();
+      hiveHost = { name: look.name, theme: look.theme, el: el('div', { class: 'themehost' }) };
+    }
+    main().replaceChildren(...(look.notice ? [el('p', { class: 'warn themenotice' }, look.notice)] : []), head,
       el('div', { class: 'row gtools' }, el('label', { class: 'wstate' }, box, 'Show branch names'), el('span', { class: 'grow' }),
         el('span', { class: 'who' }, 'Drag to move, Ctrl+wheel or pinch to zoom (two fingers on a phone).')),
-      viewer.el, info, legend,
+      hiveHost.el, info, legend,
       el('p', { class: 'who' }, 'A good day: a paper read and no deadline passed. Each good day in a row adds 0.2x, up to 2x.'),
       animals,
       el('section', { class: 'gloghead' }, el('h3', {}, 'Growth'), state.events.length ? log : el('p', { class: 'empty' }, 'Nothing has grown yet: tick a Read paper done.'), more),
       st ? el('p', { class: 'foot' }, `Agents as of ${new Date(st.generated).toLocaleString()} · refreshed every 2 min by the loop`) : null);
-    viewer.start();
-    // A cluster tapped before this redraw (a poll, coming back to the tab) stays open, with its message box.
-    const again = treePinnedAgent ? L.clusters.findIndex((h) => h.agent && h.agent.name === treePinnedAgent) : -1;
-    if (again >= 0) show(viewer.view.querySelector(`.hits [data-k="cluster"][data-i="${again}"]`), true);
-    animateBees(viewer.view, L.clusters, L.paths);
-    walkGuard(viewer.view);
-    const key = () => [...tree.sha].filter(([x]) => x.startsWith('personal/') || ['state/citations.json', 'state/status.json', 'state/messages.json', 'state/usage.json'].includes(x)).join();
+    if (fresh) look.theme.mount(hiveHost.el, snap, themeApi);
+    else look.theme.update(snap);
+    const key = () => [...tree.sha].filter(([x]) => x.startsWith('personal/') || ['settings.json', 'state/citations.json', 'state/status.json', 'state/messages.json', 'state/usage.json'].includes(x)).join();
     const before = key();
     setPoll(async () => {
       await loadTree();

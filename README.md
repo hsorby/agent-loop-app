@@ -33,15 +33,21 @@ This repository holds code only. The items, figures and answers are in the priva
 |---|---|
 | `render.js` | Block templates (`text`, `figure`, `file`, `provenance`, `quiz`, `checklist`) |
 | `app.js` | GitHub client, board, item view, answer and detail boxes |
+| `settings.js` | The store's `settings.json` (owner, repos, session names, the theme), with defaults |
+| `sessions.js` | Each session's role, priority and mood, the sky the usage makes, and the snapshot a theme draws |
+| `growth.js` | The owner's growth tree: grown from the Mine entries, and its drawing kit |
+| `themeload.js` | Loads the Hive tab's theme (`themes/<name>/`), falling back to the hive |
+| `themes/` | The Hive tab's themes; the contract a theme implements is `themes/README.md` |
 | `collab.html`, `collab.js` | A collab entry's shared page: decrypts `collab/<page>/page.bin` with the key in the link's #fragment, renders it, and sends recipients' entries to the feedback relay (the loop repo's README, "Collab entries") |
 | `collab/` | The shared pages, written by `loop collab-sync`: ciphertext and an open/closed flag only |
 | `style.css` | Light and dark themes, phone-first layout |
 | `vendor/katex` | KaTeX 0.16.11 (MIT), for the maths |
+| `tests/*.test.js` | Unit tests: `node --test tests/` |
 | `tests/app_check.py` | Headless check against a fake GitHub API (Playwright) |
 | `tests/tab_speed.py` | Times switching the top tabs, with a delay per API request |
 | `tests/later_speed.py` | Times a Later / Move to Now click until the card moves, with a delay per request and per write |
 
-The content-security policy lets the page run only its own scripts and talk only to `api.github.com`. `collab.html` talks only to this site and the relay (`*.workers.dev`).
+The content-security policy lets the page run only its own scripts and talk only to `api.github.com` and itself (a theme's `theme.json`). `collab.html` talks only to this site and the relay (`*.workers.dev`).
 
 ## Check
 

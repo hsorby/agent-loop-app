@@ -1,5 +1,5 @@
 // The loop's personal settings: settings.json at the root of the store, read with the tree. Owner, repos, the app's
-// URL and the names of the sessions with a role. A missing file or key falls back to DEFAULTS, so the app works with
+// URL, the names of the sessions with a role, and the Hive tab's theme (a folder in themes/). A missing file or key falls back to DEFAULTS, so the app works with
 // a store that has no settings.json. Loaded in the browser (window.LoopSettings) and by Node (tests).
 (function (root, factory) {
   const api = factory();
@@ -14,6 +14,7 @@
     app_url: 'https://hsorby.github.io/agent-loop-app/',
     sessions: { director: 'LOOP', merger: 'merge-coordinator', maintenance: 'maintenance', implement_prefix: 'IMPLEMENT-' },
     default_priority: 'med',
+    theme: 'hive',
   });
 
   const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);

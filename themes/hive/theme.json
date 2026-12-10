@@ -1,0 +1,40 @@
+{
+ "name": "hive",
+ "title": "The hive",
+ "contract": 1,
+ "scripts": ["hive.js", "scene.js", "theme.js"],
+ "styles": ["theme.css"],
+ "vocabulary": {
+  "tab": "Hive",
+  "hint": "Tap or hover the sun or moon (usage), the trunk (the topics you have read), a branch (its papers), an animal, a bird (a deadline), a cluster of cells (its session's usage), the honey in it (its focus) or a trail (its messages).",
+  "director": "the queen ({director})",
+  "session": "{role} cluster",
+  "maintainer": "the maintainer, a guard bee",
+  "profiler": "GOD, the hummingbird: profiles the agent setup and asks two ideas a day",
+  "triage": "issue triage, the spider on its web: sorts GitHub issues into the next release or a later version",
+  "triage_agent": "the triage owl",
+  "triage_short": "the owl",
+  "tasks": "The flowers on the meadow are the agents' tasks, to do or under way, each in the colour of the session it is for.",
+  "tasks_tab": "the flowers on the {tab} tab are the tasks queued or under way.",
+  "legend": [
+   {"term": "Lit cells", "roles": true},
+   {"term": "Size", "text": "tokens since the weekly reset"},
+   {"term": "Capped", "text": "blocked on you: the bee sealed in under wax"},
+   {"term": "Bees flying", "text": "working"},
+   {"term": "Dark", "text": "stalled"},
+   {"term": "Queen", "text": "{director}, in the middle of the comb"},
+   {"term": "Flowers", "text": "the tasks queued for the agents, each in its session's colour"},
+   {"term": "Honey", "text": "in a session's cells: its focus"},
+   {"term": "Trails", "text": "messages between them (last 50); gold ones are with {director}"},
+   {"term": "!", "text": "idle with work: a task to do, neither working nor blocked (the maintainer is told)"},
+   {"term": "Guard bee", "text": "the maintainer, under the session it is working with", "if": "maintainer"},
+   {"term": "Hummingbird", "text": "GOD, at the left: its profile of the agent setup and its questions", "if": "profiler"},
+   {"term": "Spider", "text": "the issue triage agent, on its web under the bough: GitHub issues to triage and those needing your review", "if": "triage"},
+   {"term": "Birds", "text": "deadlines: nearer and bigger as they come due; a passed one is a crow in the tree"},
+   {"term": "Sun", "text": "weekly usage, rising at 0% on the left and setting at {sunset}% on the right"},
+   {"term": "Night", "text": "usage held until the reset: z's asleep; an urgent message wakes its agent", "if": "held"},
+   {"term": "Night", "text": "over {sunset}% of the weekly usage", "if": "night_unheld"},
+   {"term": "Lamp", "text": "the guard is overridden or an Urgent message went out", "if": "lamp"}
+  ]
+ }
+}

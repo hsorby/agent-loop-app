@@ -1,34 +1,31 @@
-// The Hive tab's scene: the growth tree (growth.js) and the hive (hive.js), as one drawing.
+// The Hive tab's scene: the growth tree (drawn by the app's growth kit, the theme api's `growth`) and the hive (hive.js),
+// as one drawing.
 // The tree stands on the meadow in a gap to the comb's right; the comb hangs from a bough, which is the tree's own
 // branch once the tree has grown up to it, and until then reaches in from beyond the scene's right edge. Coordinates are
 // the hive's blocks (y down, the meadow at L.surface, the bough's top at L.roof); the tree is drawn at SCALE blocks per
 // tree unit (a metre): a block is BLOCK_M = 12.5 cm, and one of the tree's own blocks (CELL = 0.5 m) is 4 of them.
-// A pure function like the two it draws (no clock, no network). Loaded in the browser (window.LoopScene) and by Node.
+// A pure function like the two it draws (no clock, no network). Loaded in the browser (LoopThemes.hive.Scene) and by Node.
 (function (root, factory) {
-  const api = typeof module === 'object' && module.exports
-    ? factory(require('./growth.js'), require('./hive.js'))
-    : factory(root.LoopGrowth, root.LoopHive);
-  if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.LoopScene = api;
-}(typeof self !== 'undefined' ? self : this, (G, H) => {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./hive.js'));
+  else { const ns = root.LoopThemes.hive; ns.Scene = factory(ns.Hive); }
+}(typeof self !== 'undefined' ? self : this, (H) => {
   'use strict';
 
   const BLOCK_M = 0.125;        // one of the hive's blocks, in metres (the tree's units)
   const SCALE = 1 / BLOCK_M;    // the hive's blocks per tree unit
   const SKY = '#f3f2ea';        // the day sky
   const NIGHT = { sky: '#1d2340', shade: '#0d1230', star: '#fff6d8', moon: '#f4efd2' };
-  // The sky follows the weekly usage (state/usage.json): by day a sun crosses the default view on an arc, rising at
-  // its left at 0%, highest at SUN_PCT / 2 and setting at its right at SUN_PCT, with the percentage above it; night
-  // from SUN_PCT on, or while the usage guard holds. At night a lamp lights the scene when the guard is overridden or
+  // The sky follows the weekly usage (the snapshot's sky): by day a sun crosses the default view on an arc, rising at
+  // its left at 0%, highest at sky.sunset / 2 and setting at its right at sky.sunset, with the percentage above it; night
+  // from sky.sunset on, or while the usage guard holds. At night a lamp lights the scene when the guard is overridden or
   // an Urgent message woke a session. The sun and its arc grow with the hive's width (1 at SUN.per blocks or less), so
   // they read at the default view's zoom on a phone; the default view's top rises to hold them (sunArc). SUN.ground:
   // blocks of clear sky between the ray tips at the arc's ends and the bough;
   // SUN.margin: from the view's sides (the height scale). Its peak is SUN.peakM metres above the tree's top (and at
   // least SUN.lift blocks above its ends).
-  const SUN_PCT = 95;
   const SUN = { per: 100, r: 2, ray: 1.3, font: 1.7, ground: 6, margin: 8, lift: 14, peakM: 5,
     core: '#f7c948', edge: '#ee9a2e', ink: '#6b4a10' };
-  // The 5-hour usage (status.json usage.limits "Session") is a cloud over the sun: beside it at 0%, sliding in from the
+  // The 5-hour usage (the snapshot's sky.session) is a cloud over the sun: beside it at 0%, sliding in from the
   // scene's middle to cover it at 100%, its percentage written in it; by day the sky turns overcast towards OVERCAST
   // as it fills (eased, (pct / 100)^2), darkest when the 5 hours are used up.
   const CLOUD = { fill: '#ffffff', edge: '#9aa3ad', ink: '#3f4852', w: 3.2, h: 1.5 };
@@ -49,9 +46,9 @@
   const BIRD_NEAR = 6, BIRD_PER_DAY = 4, BIRD_DAYS = 45, BIRD_SMALL = 0.35, BIRD_GROW = 14, BIRD_EDGE = 3;
   const BIRD_ROOM = 12;         // the sky over the tree birds may use: its top is this far above the tree and the sun
 
-  // Flying birds -> [{id, x, y, size, land: {x, y}}] in scene blocks. fx: the trunk's foot; L: the hive's layout;
-  // top: the sky's top (y) the birds keep below; sides: the sky's [x0, x1] they keep between.
-  function birds(state, L, fx, top, sides = [0, L.width]) {
+  // Flying birds -> [{id, x, y, size, land: {x, y}}] in scene blocks. G: the growth kit; fx: the trunk's foot; L: the
+  // hive's layout; top: the sky's top (y) the birds keep below; sides: the sky's [x0, x1] they keep between.
+  function birds(G, state, L, fx, top, sides = [0, L.width]) {
     const k = G.treeScale(state), lb = G.layout(state).birds;
     return (state.birds || []).map((b, n) => ({ b, n })).filter(({ b }) => !b.evil).map(({ b, n }) => {
       const days = Math.min(Math.max(b.days, 0), BIRD_DAYS), dist = BIRD_NEAR + BIRD_PER_DAY * days;
@@ -66,7 +63,7 @@
         size: BIRD_SMALL + (1 - BIRD_SMALL) * (1 - Math.min(Math.max(b.days, 0), BIRD_GROW) / BIRD_GROW), land };
     });
   }
-  function birdSvg(bd) {
+  function birdSvg(G, bd) {
     const rows = G.GULL, s = bd.size, w = rows[0].length * s, h = rows.length * s, x0 = bd.x - w / 2, y0 = bd.y - h / 2;
     let px = '';
     rows.forEach((row, r) => [...row].forEach((ch, c) => {
@@ -79,26 +76,20 @@
       hit: `<rect x="${f(bd.x - hw)}" y="${f(bd.y - hh)}" width="${f(2 * hw)}" height="${f(2 * hh)}" data-k="bird" data-i="${esc(bd.id)}" fill="#000" fill-opacity="0"/>` };
   }
 
-  // The sky for a usage figure (state/usage.json: {pct, held, override, woken, stale}, or null when unknown):
-  // {night, lamp, held, woken}. Night while held, and from SUN_PCT on (the guard overridden: `usage-guard off`).
-  function skyOf(usage) {
-    const u = usage || {}, woken = u.woken || [];
-    const night = !!u.held || (u.pct != null && u.pct >= SUN_PCT);
-    return { night, lamp: night && (!!u.override || woken.length > 0), held: !!u.held, woken };
-  }
   // The sun's arc over the hive L: {s (its size), r, reach (centre to ray tip), gap (centre to the label's baseline),
-  // font, x0, x1 (its centre at 0% and SUN_PCT), low (its centre at both ends), apex (at SUN_PCT / 2), top (the label's
-  // top at the apex)}. tall: the tree's height in blocks; the apex is SUN.peakM metres above its top.
-  function sunArc(L, tall = 0) {
+  // font, sunset, x0, x1 (its centre at 0% and sunset %), low (its centre at both ends), apex (at sunset / 2), top (the
+  // label's top at the apex)}. tall: the tree's height in blocks; the apex is SUN.peakM metres above its top. sunset:
+  // the weekly usage (%) at which night falls (the snapshot's sky.sunset).
+  function sunArc(L, tall = 0, sunset = 95) {
     const s = Math.max(1, L.width / SUN.per), r = SUN.r * s, reach = r + SUN.ray * s, gap = r + 1.6 * s, font = SUN.font * s;
     const low = L.roof - SUN.ground - reach, edge = SUN.margin + reach;
     const apex = Math.min(low - SUN.lift, L.surface - tall - SUN.peakM * SCALE);
-    return { s, r, reach, gap, font, x0: edge, x1: L.width - edge, low, apex, top: apex - gap - font };
+    return { s, r, reach, gap, font, sunset, x0: edge, x1: L.width - edge, low, apex, top: apex - gap - font };
   }
-  // The sun's centre for pct: x linear from arc.x0 (0%) to arc.x1 (SUN_PCT), y on a parabola, arc.low at both ends
-  // and arc.apex at SUN_PCT / 2; past SUN_PCT it stays set.
+  // The sun's centre for pct: x linear from arc.x0 (0%) to arc.x1 (arc.sunset), y on a parabola, arc.low at both ends
+  // and arc.apex at arc.sunset / 2; past arc.sunset it stays set.
   function sunAt(pct, arc) {
-    const u = Math.max(0, Math.min(1, pct / SUN_PCT));
+    const u = Math.max(0, Math.min(1, pct / arc.sunset));
     return { x: arc.x0 + u * (arc.x1 - arc.x0), y: arc.low - (arc.low - arc.apex) * (1 - (2 * u - 1) ** 2) };
   }
   const MONO = 'font-family="ui-monospace, Menlo, Consolas, monospace"';
@@ -164,33 +155,33 @@
     };
   }
 
-  // state: growth.derive(); agents: status.json agents[]; opts: {messages, t, branchNames, hour, usage, food}.
-  // opts.session ({pct}: status.json usage.limits "Session", the 5-hour usage): a cloud over the sun and an overcast sky
-  // (cloudAt, daySky). opts.usage (state/usage.json, see skyOf): the sun by day; at night a sky with stars and a moon, the tree and the
-  // hive in shade, and, while held, z's from every asleep cluster (hive.js) drawn over the shade (an overridden
-  // guard holds nothing, so its sessions stay awake). opts.food (status.json usage.food): the flowers on the meadow (hive.js).
+  // snap: the app's snapshot (themes/README.md: its tree, sessions and sky); G: the growth kit (the theme api's
+  // `growth`); opts: {t (seconds, for the bees), hour (for the tree's animals)}.
+  // snap.sky.session (the 5-hour usage): a cloud over the sun and an overcast sky (cloudAt, daySky). snap.sky.weekly:
+  // the sun by day; at night a sky with stars and a moon, the tree and the hive in shade, and, while held, z's from every
+  // asleep cluster (hive.js) drawn over the shade (an overridden guard holds nothing, so its sessions stay awake).
   // The sun, the moon and the lamp are a tap target data-k="sky" (the app shows the usage).
   // -> {svg, L (the hive's layout), arc (the sun's, sunArc), box (the whole scene), home (the default view: the hive, the meadow and the trunk's foot),
   //     tree (the tree, over the scene's width, and the ground it stands on; a small tree's own frame)}; each box is
   //     {x0, y0, x1, y1} in blocks. A small tree (a young one, drawn smaller) has a marker above its foot in the
   //     default view, with its height and a tap target data-k="sprout" (the app zooms to `tree`).
-  function scene(state, agents, opts = {}) {
+  function scene(snap, G, opts = {}) {
+    const state = snap.tree, sk = snap.sky, usage = sk.weekly, ses = sk.session;
     const trunk = SCALE * (state.scale == null ? 1 : state.scale) * (((((state.chains || [])[0] || {}).segs || [])[0] || {}).w0 || 0);
     const gap = 2 * Math.ceil(Math.max(GAP, trunk + 16) / 2);
-    const sk = skyOf(opts.usage);
-    const lopts = { ...opts, gap, night: sk.held ? { woken: sk.woken } : null };
-    const L = H.layout(agents, lopts);
+    const lopts = { ...opts, gap };
+    const L = H.layout(snap, lopts);
     const fx = L.gap.cx;
     const tall = SCALE * (state.height || 0);
     const small = tall < SMALL;
     // A grown tree's height scale stands at the scene's left edge; a small tree's beside it, to be seen with it up close.
-    const T = G.parts(state, { scene: true, paper: SKY, branchNames: opts.branchNames, hour: opts.hour,
+    const T = G.parts(state, { scene: true, paper: SKY, branchNames: snap.branchNames, hour: opts.hour,
       scaleX: small ? null : (1 - fx) / SCALE });
     const tx0 = fx + SCALE * T.x0, tx1 = fx + SCALE * (T.x0 + T.w), ty0 = L.surface + SCALE * T.y0;
-    const arc = sunArc(L, tall);
-    const flying = birds(state, L, fx, Math.min(0, ty0, arc.top - 1) - BIRD_ROOM, [Math.min(0, tx0), Math.max(L.width, tx1)]).map((bd) => ({ ...bd, ...birdSvg(bd) }));
+    const arc = sunArc(L, tall, sk.sunset);
+    const flying = birds(G, state, L, fx, Math.min(0, ty0, arc.top - 1) - BIRD_ROOM, [Math.min(0, tx0), Math.max(L.width, tx1)]).map((bd) => ({ ...bd, ...birdSvg(G, bd) }));
     // With a sun, the scene's box holds its arc too (its label's top), so the view, which never shows above it, shows it.
-    const sunUp = !sk.night && !!opts.usage && opts.usage.pct != null;
+    const sunUp = !sk.night && !!usage;
     const box = { x0: Math.min(0, tx0, ...flying.map((b) => b.x - 4)),
       y0: Math.min(0, ty0, sunUp ? arc.top - 1 : 0, ...flying.map((b) => b.y - 4)),
       x1: Math.max(L.width, tx1), y1: L.height };
@@ -206,18 +197,17 @@
     const bw = box.x1 - box.x0, span = [box.x0 - bw, box.x1 + bw];
     // The bough is the tree's branch once the tree is taller than it hangs; a shorter tree stands under a bough that
     // reaches in from beyond the scene's right edge.
-    const hive = H.parts(agents, { ...lopts, scene: true, span, boughTo: tall > L.surface - L.roof ? fx : span[1] });
+    const hive = H.parts(snap, { ...lopts, scene: true, span, boughTo: tall > L.surface - L.roof ? fx : span[1] });
     // The default view: the hive, the meadow, the trunk's foot and at least HOME_SKY of sky over the bough, up to the
     // sun's arc (at most HOME_MAX above the meadow: over a taller tree the sun's peak is above it, like the crown, and
     // seen by zooming out).
     const home = { x0: 0, y0: Math.min(L.roof - HOME_SKY, Math.max(arc.top - 1, L.surface - HOME_MAX)), x1: L.width, y1: L.height };
     const place = `translate(${f(fx)} ${f(L.surface)}) scale(${SCALE})`;
     const counts = ['blocked', 'working', 'quiet'].map((m) => `${L.clusters.filter((h) => h.mood === m).length} ${m}`).join(', ');
-    const ses = opts.session && opts.session.pct != null ? opts.session : null;
     // The sky reaches above any view of the scene: a phone held upright shows up to three times as much height as width.
     const skyTop = box.y1 - 4 * Math.max(bw, box.y1 - box.y0), sky = sk.night ? NIGHT.sky : ses ? daySky(ses.pct) : SKY;
-    const sun = sunUp ? sunSvg(opts.usage, arc) : null;
-    const cloud = sun && ses ? cloudSvg(ses, { ...sunAt(opts.usage.pct, arc), arc, mid: L.width / 2 }, opts.usage.stale ? ' opacity="0.45"' : '') : null;
+    const sun = sunUp ? sunSvg(usage, arc) : null;
+    const cloud = sun && ses ? cloudSvg(ses, { ...sunAt(usage.pct, arc), arc, mid: L.width / 2 }, usage.stale ? ' opacity="0.45"' : '') : null;
     const lamp = sk.lamp ? lampSvg(L, skyTop) : null;
     const shadeBox = `x="${f(span[0])}" y="${f(skyTop)}" width="${f(span[1] - span[0])}" height="${f(L.height - skyTop)}"`;
     const night = !sk.night ? null : {
@@ -236,7 +226,7 @@
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${f(home.x0)} ${f(home.y0)} ${f(home.x1 - home.x0)} ${f(home.y1 - home.y0)}"`
       + ` class="scene${night ? ' night' : ''}" role="img" aria-label="${state.stage}, ${f(state.height)} m tall, over ${L.clusters.length} agents: ${counts}`
       + `${night ? `, at night (${sk.held ? 'usage held' : 'over the weekly limit'}${lamp ? ', a lamp lit' : ''})` : ''}`
-      + `${sun ? `, a sun at ${Math.round(opts.usage.pct)}% weekly usage` : ''}${cloud ? `, a cloud over it at ${Math.round(ses.pct)}% of the 5-hour usage` : ''}">`
+      + `${sun ? `, a sun at ${Math.round(usage.pct)}% weekly usage` : ''}${cloud ? `, a cloud over it at ${Math.round(ses.pct)}% of the 5-hour usage` : ''}">`
       + `<rect x="${f(span[0])}" y="${f(skyTop)}" width="${f(span[1] - span[0])}" height="${f(L.surface - skyTop)}" fill="${sky}"/>`
       + (night ? night.sky : '')
       // A grown tree stands behind the hive (the bough and the meadow's grass drawn over it); a young one is drawn over the grass.
@@ -271,5 +261,5 @@
   // The moon: in the default view's top right, HOME_SKY - 5 above the bough.
   const moonAt = (L) => ({ x: L.width - 7, y: L.roof - HOME_SKY + 5 });
 
-  return { scene, birds, BIRD_ROOM, BIRD_EDGE, skyOf, sunArc, sunAt, cloudAt, daySky, CLOUD, OVERCAST, SUN_PCT, SUN, NIGHT, SCALE, HOME_SKY, HOME_MAX, GAP, SMALL, BIRD_NEAR, BIRD_PER_DAY, BIRD_DAYS, BIRD_SMALL, BIRD_GROW };
+  return { scene, birds, BIRD_ROOM, BIRD_EDGE, sunArc, sunAt, cloudAt, daySky, CLOUD, OVERCAST, SUN, NIGHT, SCALE, HOME_SKY, HOME_MAX, GAP, SMALL, BIRD_NEAR, BIRD_PER_DAY, BIRD_DAYS, BIRD_SMALL, BIRD_GROW };
 }));
