@@ -1109,6 +1109,43 @@ def check_new_ledger(browser, base, loop_bin, tmp, vp, label, shots, failures):
     ctx.close()
 
 
+def check_usage_stale(browser, base, loop_bin, tmp, vp, label, shots, failures):
+    """The Status tab's usage card says how old its reading is (status.json usage.at: "read 3 h ago"). When the last
+    reading failed (usage.stale: why), the figures shown are the older ones: dimmed, with the why above them."""
+    (tmp / 'ustale').mkdir()
+    repo = make_fixture(loop_bin, tmp / 'ustale', None)
+    stp = repo / 'state' / 'status.json'
+    st = json.loads(stp.read_text())
+    st['usage']['at'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - 3 * 3600))
+    st['usage'].pop('stale', None)
+    stp.write_text(json.dumps(st))
+    ctx = browser.new_context(viewport=vp, has_touch=label == 'phone')
+    ctx.add_init_script("try { localStorage.setItem('loop.token','test-token');localStorage.setItem('loop.repo','me/loop'); } catch (e) {}")
+    ctx.route('https://api.github.com/**', fake_github(repo))
+    page = ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(base + '#/status')
+    page.wait_for_selector('.status-card.usage .ulimit')
+    card = page.locator('.status-card.usage')
+    check(page, card.locator('.uread').inner_text() == 'read 3 h ago' and card.locator('.ustale').count() == 0
+          and 'stale' not in card.get_attribute('class'),
+          f'Usage: says how old the reading is, not stale ({card.locator(".uread").inner_text()!r})', failures)
+    st['usage']['stale'] = 'Please run /login to sign in again.'
+    stp.write_text(json.dumps(st))
+    page.locator('#refresh').click()
+    page.wait_for_selector('.status-card.usage.stale .ustale')
+    why = card.locator('.ustale').inner_text()
+    dim = page.evaluate("getComputedStyle(document.querySelector('.status-card.usage .ulimit')).opacity")
+    check(page, why == 'Not updated: the last reading failed. Please run /login to sign in again.' and dim == '0.5'
+          and card.locator('.uread').inner_text() == 'read 3 h ago',
+          f'Usage: a failed reading dims the old figures and says why ({why!r}, opacity {dim})', failures)
+    if shots:
+        card.screenshot(path=f'{shots}/{label}-usage-stale.png')
+    check(page, not errors, f'Usage: no page errors {errors}', failures)
+    ctx.close()
+
+
 def run(loop_bin, graph, shots):
     failures = []
     with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as t:
@@ -2898,6 +2935,7 @@ def run(loop_bin, graph, shots):
                 check_themes(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_receipts(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_new_ledger(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
+                check_usage_stale(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
 
             ctx = browser.new_context()
             page = ctx.new_page()
