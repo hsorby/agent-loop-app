@@ -2901,6 +2901,15 @@ def run(loop_bin, graph, shots):
                 (repo / 'state/usage.json').unlink()
                 page.reload()
                 page.wait_for_selector('.gview .hive .hits [data-k="cluster"]')
+                # No usage guard (no state/usage.json): the sun is the /usage reading's "Week (all models)", 57%.
+                page.locator('.gview .hits [data-k="sky"]').dispatch_event('click')
+                lab = page.locator('.ginfo .skyinfo').inner_text()
+                check(page, page.locator('.gview svg .sunlabel').text_content() == '57%' and lab.startswith('Weekly usage 57%')
+                      and 'Guard not installed' in lab and 'Hold' not in lab,
+                      f'Sky: with no usage guard, the sun is the Status tab\'s weekly figure {lab!r}', failures)
+                if shots:
+                    page.screenshot(path=f'{shots}/{label}-sun-noguard.png')
+                page.keyboard.press('Escape')
                 # It opens on the hive: every cluster, trail and flower inside the view, the view inside the screen.
                 out = page.evaluate("""() => { scrollTo(0, 0);
                     const v = document.querySelector('.gview').getBoundingClientRect();

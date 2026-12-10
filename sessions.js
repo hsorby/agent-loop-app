@@ -79,6 +79,21 @@
     const night = !!u.held || (u.pct != null && u.pct >= SUN_PCT);
     return { night, lamp: night && (!!u.override || woken.length > 0), held: !!u.held, woken };
   }
+  // A weekly figure is stale (drawn faded, "unknown") once over USAGE_STALE_S old.
+  const USAGE_STALE_S = 2 * 3600;
+  // The weekly usage for the sky: the usage guard's figure (state/usage.json: {pct, resets, at (s), held, override,
+  // woken}) when there is one, else the weekly limit of `loop status`'s /usage reading (status.json usage: {at (ISO),
+  // limits [{name, pct, resets}], stale}): "Week (all models)", or the first "Week" limit, never held, `source: 'status'`.
+  // {..., stale} or null when neither has a figure. nowS: the time in seconds.
+  function weeklyUsage(guard, status, nowS) {
+    if (guard && guard.pct != null) return { ...guard, stale: nowS - guard.at > USAGE_STALE_S };
+    const limits = (status && status.limits) || [];
+    const week = limits.find((l) => /week.*all/i.test(l.name || '')) || limits.find((l) => /week/i.test(l.name || ''));
+    if (!week || week.pct == null) return null;
+    const at = Math.round(Date.parse(status.at) / 1000);
+    return { pct: Number(week.pct), resets: week.resets || '', at, held: false, override: false, source: 'status',
+      stale: !!status.stale || !(nowS - at <= USAGE_STALE_S) };
+  }
 
   // ---------------------------------------------------------------- messages
 
@@ -178,6 +193,6 @@
   const loginNotify = (login, last) => { const k = loginKey(login); return k != null && k !== last; };
 
   return { PRIORITIES, setPriorities, setSettings, priorityOf, roleOf, roleRank, moodOf, COLOURS, ROLE_ORDER, ROLE_TEXT,
-    MOOD_ORDER, isGod, isOwl, godEntries, SUN_PCT, skyOf, pathMessages, snapshot,
+    MOOD_ORDER, isGod, isOwl, godEntries, SUN_PCT, skyOf, USAGE_STALE_S, weeklyUsage, pathMessages, snapshot,
     loginOf, LOGIN_WHY, LOGIN_FIX, LOGIN_WARN_DAYS, loginSoon, loginStopped, loginHeadline, loginKey, loginNotify };
 }));

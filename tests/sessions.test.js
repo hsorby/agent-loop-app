@@ -63,6 +63,25 @@ test('the sky: night while held or from 95% on; a lamp at night when overridden 
   assert.deepEqual(S.skyOf({ pct: 50, held: true, woken: ['HIGH-a'] }), { night: true, lamp: true, held: true, woken: ['HIGH-a'] });
 });
 
+test('weeklyUsage: the guard\'s figure first, else the /usage reading\'s weekly limit; stale over 2 h or when marked', () => {
+  const now = Date.parse('2026-12-10T16:00:00+13:00') / 1000;
+  const guard = { pct: 30, resets: 'Dec 15', at: now - 60, held: false, override: false };
+  const status = { at: '2026-12-10T15:54:38+13:00', limits: [{ name: 'Session', pct: 4, resets: 'r5' },
+    { name: 'Week (Fable)', pct: 41, resets: 'rf' }, { name: 'Week (all models)', pct: 25, resets: 'ra' }] };
+  assert.deepEqual(S.weeklyUsage(guard, status, now), { ...guard, stale: false });
+  assert.equal(S.weeklyUsage({ ...guard, at: now - S.USAGE_STALE_S - 1 }, status, now).stale, true);
+  // No guard (no state/usage.json, or no pct): the reading's "Week (all models)", never held.
+  const fb = { pct: 25, resets: 'ra', at: now - 322, held: false, override: false, source: 'status', stale: false };
+  assert.deepEqual(S.weeklyUsage(null, status, now), fb);
+  assert.deepEqual(S.weeklyUsage({ pct: null }, status, now), fb);
+  assert.equal(S.weeklyUsage(null, { ...status, limits: status.limits.slice(0, 2) }, now).pct, 41, 'else the first Week limit');
+  assert.equal(S.weeklyUsage(null, status, now + S.USAGE_STALE_S).stale, true, 'over 2 h old');
+  assert.equal(S.weeklyUsage(null, { ...status, stale: 'no usage lines' }, now).stale, true, 'the reading says it is stale');
+  assert.equal(S.weeklyUsage(null, { ...status, at: null }, now).stale, true, 'no time: stale');
+  assert.equal(S.weeklyUsage(null, { ...status, limits: status.limits.slice(0, 1) }, now), null, 'no weekly limit');
+  assert.equal(S.weeklyUsage(null, null, now), null);
+});
+
 test('pathMessages: a pair\'s count, how many each way, and its messages newest first', () => {
   const msgs = { messages: [{ at: '2026-11-23T01:00:00Z', from: 'LOOP', to: 'HIGH-a', text: 'first' },
     { at: '2026-11-23T02:00:00Z', from: 'HIGH-a', to: 'LOOP', text: 'second' },
