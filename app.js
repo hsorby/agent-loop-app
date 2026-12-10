@@ -1153,31 +1153,42 @@
 
   // ------------------------------------------------------------ PR-review bundles: a verdict per PR
 
-  const prKey = (p) => `${p.repo}#${p.pr}`;
-  // Each bundled PR's latest verdict over the answers sent: {key: {verdict, text, at}}.
+  const B = window.LoopBundles;
+  const prKey = B.key;
+  // Each bundled PR's latest verdict over the answers sent: {key: {verdict, text, at, head}} (LoopBundles.latestVerdicts).
   async function bundleGiven(it) {
-    const out = {};
-    for (const name of filesIn(`answers/${it.id}`)) {
-      const a = await getJSON(`answers/${it.id}/${name}`).catch(() => null);
-      for (const r of (a && a.prs) || []) if (r.verdict) out[prKey(r)] = { verdict: r.verdict, text: r.text || '', at: a.at };
-    }
-    return out;
+    const answers = [];
+    for (const name of filesIn(`answers/${it.id}`)) answers.push(await getJSON(`answers/${it.id}/${name}`).catch(() => null));
+    return B.latestVerdicts(answers);
   }
 
   // The rows of a bundle, below its content: each PR's class, why, the verdict sent, Approve / Changes with a note,
   // and a link down to the section that reviews it. Verdicts chosen and not yet sent are kept in the item's
-  // store ('prs') until "Send review" sends them. after() updates the answer panel's count.
+  // store ('prs') until "Send review" sends them. after() updates the answer panel's count. Each row follows its PR
+  // (LoopBundles.rowState): Approve is off once sent for the PR's current head, both are off once it is merged or
+  // closed, and a new head since the verdict turns both on again.
   function drawBundle(box, it, st, given, body, after) {
     const pend = st.get('prs') || {};
     const save = () => { st.set('prs', pend); after(); };
     const prs = it.bundle.prs || [];
-    const lows = prs.filter((p) => p.class === 'low' && !given[prKey(p)]);
+    const stateOf = (p) => B.rowState(p, given[prKey(p)]);
+    // A verdict chosen for a button the PR's state has since turned off is dropped.
+    for (const p of prs) {
+      const v = (pend[prKey(p)] || {}).verdict;
+      if (v && !stateOf(p)[v]) {
+        pend[prKey(p)] = { ...pend[prKey(p)], verdict: null };
+        st.set('prs', pend);
+      }
+    }
+    const lows = prs.filter((p) => p.class === 'low' && B.needsVerdict(stateOf(p)));
     const rows = prs.map((p) => {
-      const k = prKey(p), g = given[k], cur = pend[k] || {};
+      const k = prKey(p), g = given[k], cur = pend[k] || {}, s = stateOf(p);
+      const closed = s.phase === 'merged' || s.phase === 'closed';
       const note = el('textarea', { rows: 1, class: 'qnote', placeholder: 'Note (what to change)' });
       note.value = cur.text || '';
       note.addEventListener('input', () => { pend[k] = { ...(pend[k] || {}), text: note.value }; st.set('prs', pend); });
-      const btn = (v, label) => el('button', { class: `choice-btn v-${v}` + (cur.verdict === v ? ' on' : '') + (g && g.verdict === v ? ' sent' : ''), onclick: () => {
+      const btn = (v, label) => el('button', { class: `choice-btn v-${v}` + (cur.verdict === v ? ' on' : '')
+        + (g && g.verdict === v && s.phase !== 'new' ? ' sent' : ''), disabled: !s[v], onclick: () => {
         pend[k] = { ...(pend[k] || {}), verdict: (pend[k] || {}).verdict === v ? null : v };
         save();
         drawBundle(box, it, st, given, body, after);
@@ -1194,11 +1205,13 @@
           } }, 'Review ↑') : null),
         el('div', { class: 'bwhy', html: inline(p.why || '') }),
         g ? el('div', { class: `bgiven ${g.verdict}` }, `You sent: ${g.verdict === 'approve' ? 'approve' : 'changes'}`,
-          g.text ? ` — ${g.text}` : '', g.at ? ` · ${age(g.at)} ago` : '') : null,
-        el('div', { class: 'choices bverdict' }, btn('approve', 'Approve'), btn('changes', 'Changes')),
-        note);
+          s.phase === 'new' ? ' (for an earlier version)' : '', g.text ? ` — ${g.text}` : '', g.at ? ` · ${age(g.at)} ago` : '') : null,
+        s.note ? el('div', { class: `bstate ${s.phase}` }, s.note) : null,
+        closed ? null : el('div', { class: 'choices bverdict' },
+          btn('approve', s.phase === 'approved' ? 'Approved' : 'Approve'), btn('changes', 'Changes')),
+        closed ? null : note);
     });
-    const done = prs.filter((p) => given[prKey(p)]).length;
+    const done = prs.filter((p) => !B.needsVerdict(stateOf(p))).length;
     box.replaceChildren(
       el('div', { class: 'brow' }, el('h3', {}, `Bundle ${it.bundle.title || it.bundle.id}`),
         el('span', { class: 'n' }, ` ${done} of ${prs.length} with your verdict`), el('span', { class: 'grow' }),
@@ -1306,7 +1319,7 @@
         if (it.bundle) {
           const pend = st.get('prs') || {};
           body.prs = (it.bundle.prs || []).filter((p) => pend[prKey(p)] && pend[prKey(p)].verdict)
-            .map((p) => ({ repo: p.repo, pr: p.pr, verdict: pend[prKey(p)].verdict, text: (pend[prKey(p)].text || '').trim() }));
+            .map((p) => ({ repo: p.repo, pr: p.pr, head: p.head || null, verdict: pend[prKey(p)].verdict, text: (pend[prKey(p)].text || '').trim() }));
         } else if (it.kind === 'review') {
           body.choice = reviewChoice;
           if (sectionRows().length) body.sections = sectionRows();
