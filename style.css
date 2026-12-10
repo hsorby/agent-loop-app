@@ -525,6 +525,11 @@ details.addlink .newentry input { font: inherit; padding: 6px 8px; border-radius
 .tchip.doing { background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); font-weight: 600; }
 .tchip.waiting { background: color-mix(in srgb, var(--wait) 20%, transparent); color: var(--wait); font-weight: 600; white-space: normal; }
 .tchip.done { text-decoration: line-through; }
+.tchip.doing.stuck { background: #c2410c; color: #fff; font-weight: 700; }
+.switch button.warn:not(.on) { color: #c2410c; font-weight: 600; }
+.tstate.untracked { font-style: italic; }
+.tkind { font-size: 12px; margin: -4px 0 4px; }
+.tfilters button { white-space: nowrap; }
 .tchip.waiting:not(.owner) { background: var(--soft); color: var(--muted); }
 .tsection { margin: 14px 0 4px; font-size: 14px; color: var(--muted); }
 .tstate { font-size: 12px; font-weight: 400; color: var(--muted); }
