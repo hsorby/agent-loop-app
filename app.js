@@ -2542,7 +2542,8 @@
   // The sun's (by night the moon's or the lamp's) panel: every usage figure the loop has.
   function skyInfo() {
     const u = skyUsage, sk = Sess.skyOf(u);
-    if (!u) return el('div', {}, el('b', {}, 'Usage'), el('div', { class: 'who' }, 'No weekly figure from the usage guard yet.'));
+    if (!u) return el('div', {}, el('b', {}, 'Usage'), el('div', { class: 'who' }, 'No weekly usage figure yet.'));
+    const noGuard = u.source === 'status';
     const limits = ((lastStatus && lastStatus.usage && lastStatus.usage.limits) || []);
     const row = (k, v, cls) => el('div', { class: 'srow' + (cls ? ` ${cls}` : '') }, el('span', { class: 'who' }, k), ' ', v);
     return el('div', { class: 'skyinfo' },
@@ -2550,10 +2551,11 @@
         u.stale ? `Weekly usage unknown (last ${Math.round(u.pct)}%, ${age(new Date(u.at * 1000).toISOString())} ago)` : `Weekly usage ${Math.round(u.pct)}%`,
         u.resets ? ` · resets ${resetsText(u.resets)}` : ''),
       limits.length ? el('div', { class: 'slimits' }, limits.map((l) => row(l.name, `${l.pct}%${l.resets ? ` · resets ${resetsText(l.resets)}` : ''}`, 'session'))) : null,
-      row('Hold', u.held ? 'on: messages, answers and papers wait for the reset (Urgent ones still go)' : `off (it starts at ${Sess.SUN_PCT}%)`),
-      row('Guard', u.override ? 'overridden (usage-guard off): sessions run past the limit' : 'on'),
-      row('Woken by Urgent messages', (u.woken || []).length ? u.woken.join(', ') : 'none'),
-      el('div', { class: 'who' }, sk.night ? (sk.lamp ? 'Night, with a lamp lit: the guard is overridden or an Urgent message went out.' : 'Night: usage is held until the weekly reset.')
+      noGuard ? row('Guard', 'not installed: nothing is held at the limit') : [
+        row('Hold', u.held ? 'on: messages, answers and papers wait for the reset (Urgent ones still go)' : `off (it starts at ${Sess.SUN_PCT}%)`),
+        row('Guard', u.override ? 'overridden (usage-guard off): sessions run past the limit' : 'on'),
+        row('Woken by Urgent messages', (u.woken || []).length ? u.woken.join(', ') : 'none')],
+      el('div', { class: 'who' }, sk.night ? (noGuard ? `Night: past ${Sess.SUN_PCT}% of the weekly limit.` : sk.lamp ?'Night, with a lamp lit: the guard is overridden or an Urgent message went out.' : 'Night: usage is held until the weekly reset.')
         : `The sun rises at 0% on the left and sets at ${Sess.SUN_PCT}% on the right; night after that. The cloud is the 5-hour usage: `
           + 'beside the sun at 0%, covering it at 100%, the sky darker as it fills.'));
   }
@@ -2657,9 +2659,10 @@
     const state = growthState();
     const redraw = () => showTree();
     const names = safeGet('loop.tree.names') === '1';
-    // The sky is the weekly usage (the usage guard's figure, published by `loop status`; faded when over 2 h old): the sun
-    // by day, night while held or past 95%, a lamp when the guard is overridden or an Urgent message woke a session.
-    skyUsage = gu && gu.pct != null ? { ...gu, stale: Date.now() / 1000 - gu.at > 2 * 3600 } : null;
+    // The sky is the weekly usage (the usage guard's figure, else the Status tab's /usage reading; faded when over 2 h
+    // old): the sun by day, night while held or past 95%, a lamp when the guard is overridden or an Urgent message woke
+    // a session.
+    skyUsage = Sess.weeklyUsage(gu, st && st.usage, Date.now() / 1000);
     const sky = Sess.skyOf(skyUsage);
     if (tree.paths.has('state/tasks.json')) {
       allTasks = await getJSON('state/tasks.json').catch(() => []);
