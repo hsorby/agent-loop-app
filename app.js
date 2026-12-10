@@ -294,6 +294,16 @@
   // A text box that takes images (attach, paste, drop). onSend(text, images) -> Promise. draft: its draft key.
   // urgent: while the usage hold is on, show an "Urgent: deliver now" tick; onSend gets {urgent} as its third argument.
   // empty: the status shown when Send is pressed with nothing to send.
+  // Cmd+Return (Ctrl+Return off a Mac) in textarea ta calls send(), as its Send button would; not while an input method
+  // is composing.
+  const isModEnter = (e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing;
+  function modEnter(ta, send) {
+    ta.addEventListener('keydown', (e) => { if (isModEnter(e)) { e.preventDefault(); send(); } });
+    return ta;
+  }
+  // The item page's Send (its answer panel's), for the boxes that are sent with it: question, section and PR notes.
+  const sendItem = () => { const b = document.querySelector('#main .answer button.primary'); if (b) b.click(); };
+
   function composer({ placeholder, onSend, enterSends, sendLabel, extra, draft, urgent, empty }) {
     const imgs = [];
     const tick = el('input', { type: 'checkbox', class: 'urgent' });
@@ -357,7 +367,7 @@
       busy = false;
     };
     ta.addEventListener('keydown', (e) => {
-      if (enterSends && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); }
+      if (isModEnter(e) || (enterSends && e.key === 'Enter' && !e.shiftKey && !e.isComposing)) { e.preventDefault(); go(); }
     });
     box.append(extra ? extra.el : '', ta, urgentRow || '', thumbs,
       el('div', { class: 'row' },
@@ -629,6 +639,7 @@
       el('div', { class: 'choices' }, btns), ta, status,
       el('div', { class: 'row' }, el('button', { class: 'ghost', onclick: close }, 'Cancel'), el('span', { class: 'grow' }), sendBtn));
     const wrap = el('div', { class: 'pairmodal', onclick: (e) => { if (e.target === wrap) close(); } }, box);
+    modEnter(ta, () => sendBtn.click());
     document.body.append(wrap);
     document.addEventListener('keydown', esc);
   }
@@ -1024,6 +1035,7 @@
           placeholder: `Your comment on "${title}" (optional)` });
         t.value = typed[title] || '';
         t.addEventListener('input', () => st.set('sections', { ...(st.get('sections') || {}), [title]: t.value }));
+        modEnter(t, sendItem);
         d.querySelector('.sbody').append(el('div', { class: 'section-given', 'data-section': title }), t);
       });
     }
@@ -1046,6 +1058,7 @@
       const note = el('textarea', { rows: 2, class: 'qnote', placeholder: (q.options || []).length ? 'Add to your choice, or answer in your own words' : 'Your answer' });
       note.value = notes[i] || '';
       note.addEventListener('input', () => { notes[i] = note.value; st.set('notes', notes); });
+      modEnter(note, sendItem);
       const qb = el('div', { class: 'qblocks' });
       window.LoopRender.blocks(qb, q.blocks || [], ctx);
       return el('section', { class: 'question' },
@@ -1187,6 +1200,7 @@
       const note = el('textarea', { rows: 1, class: 'qnote', placeholder: 'Note (what to change)' });
       note.value = cur.text || '';
       note.addEventListener('input', () => { pend[k] = { ...(pend[k] || {}), text: note.value }; st.set('prs', pend); });
+      modEnter(note, sendItem);
       const btn = (v, label) => el('button', { class: `choice-btn v-${v}` + (cur.verdict === v ? ' on' : '')
         + (g && g.verdict === v && s.phase !== 'new' ? ' sent' : ''), disabled: !s[v], onclick: () => {
         pend[k] = { ...(pend[k] || {}), verdict: (pend[k] || {}).verdict === v ? null : v };
@@ -1716,6 +1730,7 @@
       msg.textContent = `Sent: the ledger applies it within two minutes and tells ${word('triage_short')}.`;
       setTimeout(() => { if (location.hash.startsWith('#/issues')) showIssues(location.hash.split('/')[2]); }, 1200);
     } }, 'Send');
+    modEnter(text, () => go.click());
     box.append(opts, text, el('div', { class: 'row' }, go), msg);
   }
 
@@ -2321,12 +2336,13 @@
       if (tab === 'other') {
         const note = el('textarea', { rows: 2, placeholder: 'A note (optional), then Add, or drop files below' });
         const pr = el('select', {}, PRIOS.map(([k, l]) => el('option', { value: k, selected: k === 'med' ? true : null }, l)));
-        body.append(el('section', { class: 'newentry' }, el('h3', {}, 'Add a note'), note, el('div', { class: 'row' }, el('label', {}, 'Priority', pr), el('span', { class: 'grow' }),
-          el('button', { class: 'primary', onclick: async () => {
-            if (!note.value.trim()) return;
-            await createEntry('other', { title: note.value.trim().split('\n')[0].slice(0, 80), note: note.value.trim(), priority: pr.value }, []);
-            redraw();
-          } }, 'Add'))));
+        const add = el('button', { class: 'primary', onclick: async () => {
+          if (!note.value.trim()) return;
+          await createEntry('other', { title: note.value.trim().split('\n')[0].slice(0, 80), note: note.value.trim(), priority: pr.value }, []);
+          redraw();
+        } }, 'Add');
+        modEnter(note, () => add.click());
+        body.append(el('section', { class: 'newentry' }, el('h3', {}, 'Add a note'), note, el('div', { class: 'row' }, el('label', {}, 'Priority', pr), el('span', { class: 'grow' }), add)));
       }
       if (tab === 'read') body.append(newCollectionForm(null, null));
       PRIOS.forEach(([p, label]) => {
