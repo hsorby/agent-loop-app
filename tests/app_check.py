@@ -1696,8 +1696,8 @@ def run(loop_bin, graph, shots):
                     'working now', 'blocked on Q-0001', 'idle: parked until asked', 'not tracked'],
                       f'Tasks: sections by live state, a session with no row not tracked, not idle {secs} {states}', failures)
                 check(page, page.locator('.tgroup .tkind').count() == 1
-                      and 'VS Code / terminal' in page.locator('.tgroup[data-agent="HIGH-paper"] h3').inner_text(),
-                      'Tasks: an interactive session says VS Code / terminal in its header', failures)
+                      and page.locator('.tgroup[data-agent="HIGH-paper"] .tkind').inner_text() == 'A VS Code / terminal session',
+                      'Tasks: an interactive session says VS Code / terminal under its header', failures)
                 # A task left doing while its agent is idle is flagged, and has a filter of its own, marked while it has any.
                 stuck = page.locator('.switch button[data-filter="stuck"]')
                 check(page, page.locator('.tchip.stuck').count() == 1 and stuck.inner_text() == 'Agent idle (1)'
@@ -1738,6 +1738,14 @@ def run(loop_bin, graph, shots):
                 if shots:
                     page.screenshot(path=f'{shots}/{label}-tasks.png', full_page=True)
                 page.locator('.switch button', has_text='All').click()
+                # With nothing done in the last 7 days, the foot is empty (it once read "null").
+                tasks_saved = (repo / 'state/tasks.json').read_text()
+                (repo / 'state/tasks.json').write_text(json.dumps([x for x in json.loads(tasks_saved) if x['status'] != 'done']))
+                page.reload()
+                page.wait_for_selector('.tgroup')
+                check(page, page.locator('details.tdone').count() == 0 and not page.locator('#main').inner_text().rstrip().endswith('null'),
+                      'Tasks: nothing done lately leaves no "null" at the foot', failures)
+                (repo / 'state/tasks.json').write_text(tasks_saved)
                 (repo / 'state/status.json').write_text(st_saved)
                 # The Manual tab was called Mine: old links redirect.
                 meta = page.locator('.meta a').all_inner_texts()

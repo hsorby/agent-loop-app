@@ -1777,7 +1777,7 @@
     const inFilter = (t, k) => k === 'all' || (k === 'waiting' ? t.status === 'waiting' && T.waitOf(t, ctx.items, tasks).owner
       : k === 'stuck' ? T.idleDoing(t, states.get(t.for)) : t.status === k);
     const shown = open.filter((t) => inFilter(t, filter));
-    const sw = el('div', { class: 'switch' }, TASK_FILTERS.map(([k, label]) => {
+    const sw = el('div', { class: 'switch wrap tfilters' }, TASK_FILTERS.map(([k, label]) => {
       const n = open.filter((t) => inFilter(t, k)).length;
       return el('button', { class: (k === filter ? 'on' : '') + (k === 'stuck' && n ? ' warn' : ''), 'data-filter': k,
         onclick: () => { safeSet('loop.tasks.filter', k); showTasks(); } }, `${label} (${n})`);
@@ -1789,21 +1789,22 @@
       const ts = shown.filter((t) => t.for === n).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.id.localeCompare(b.id));
       return el('section', { class: 'status-card tgroup', 'data-agent': n, 'data-state': state.key },
         el('h3', {}, roleDot(n), ` ${n} `, el('span', { class: 'n' }, String(ts.length)), el('span', { class: 'grow' }),
-          state.interactive ? el('span', { class: 'tkind', title: 'An interactive session' }, 'VS Code / terminal · ') : null,
-          el('span', { class: `tstate ${state.key}` }, state.label)), ...ts.map((t) => taskRow(t, ctx, false, state)));
+          el('span', { class: `tstate ${state.key}` }, state.label)),
+        state.interactive ? el('div', { class: 'who tkind' }, 'A VS Code / terminal session') : null,
+        ...ts.map((t) => taskRow(t, ctx, false, state)));
     };
     const sections = T.GROUPS.flatMap(([key, label]) => {
       const ns = names.filter((n) => states.get(n).key === key);
       return ns.length ? [el('h3', { class: 'tsection', 'data-state': key }, `${label} `, el('span', { class: 'n' }, String(ns.length))),
         ...ns.map(card)] : [];
     });
-    main().replaceChildren(
+    main().replaceChildren(...[
       el('h2', { class: 'permh' }, 'Tasks ', el('span', { class: 'n' }, String(open.length))),
       el('p', { class: 'who' }, `What each agent has been given to do, under what it is doing now. Queued tasks wait their turn behind the one under way; ${word('tasks_tab')}`),
       sw,
       ...(sections.length ? sections : [el('p', { class: 'empty' }, tasks.length ? 'Nothing here.' : 'No tasks yet.')]),
       done.length ? el('details', { class: 'tdone' }, el('summary', {}, `Done in the last ${TASK_DONE_DAYS} days (${done.length})`),
-        ...done.map((t) => taskRow(t, ctx, true))) : null);
+        ...done.map((t) => taskRow(t, ctx, true))) : null].filter(Boolean));
     setPoll(async () => { await loadTree(); if (location.hash.startsWith('#/tasks')) await showTasks(); }, 60_000);
   }
 
