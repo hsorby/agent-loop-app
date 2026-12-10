@@ -36,6 +36,7 @@ This repository holds code only. The items, figures and answers are in the priva
 | `settings.js` | The store's `settings.json` (owner, repos, session names, the theme and its seasons), with defaults |
 | `sessions.js` | Each session's role, priority and mood, the sky the usage makes, and the snapshot a theme draws |
 | `growth.js` | The owner's growth tree: grown from the Mine entries, and its drawing kit |
+| `bundles.js` | A PR-review bundle's rows: each PR's latest verdict and the head it was for, and what its Approve and Changes do (sent, merged or closed, a new version since the verdict) |
 | `themeload.js` | Loads the Hive tab's theme (`themes/<name>/`), falling back to the hive |
 | `themes/` | The Hive tab's themes; the contract a theme implements is `themes/README.md` |
 | `collab.html`, `collab.js` | A collab entry's shared page: decrypts `collab/<page>/page.bin` with the key in the link's #fragment, renders it, and sends recipients' entries to the feedback relay (the loop repo's README, "Collab entries") |
