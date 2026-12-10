@@ -2384,6 +2384,21 @@ def run(loop_bin, graph, shots):
                 msgs = [json.loads(f.read_text()) for f in (repo / 'messages/aaaa0001').glob('*.json')]
                 check(page, msgs and msgs[0]['text'] == 'Do test 15 first.' and msgs[0]['to'] == 'HIGH-session-a',
                       'message to the agent written', failures)
+                # Cmd+Return (Ctrl+Return off a Mac) sends from the box typed in; not while an input method is composing.
+                mod = 'Meta+Enter' if label == 'computer' else 'Control+Enter'
+                ta = agent.locator('details.amsg textarea')
+                ta.fill('Composing, not sent.')
+                ta.evaluate("(t) => t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, ctrlKey: true, isComposing: true, bubbles: true }))")
+                page.wait_for_timeout(300)
+                ta.fill('Then test 16.')
+                ta.press(mod)
+                for _ in range(100):                                 # until the second message is written
+                    if len(list((repo / 'messages/aaaa0001').glob('*.json'))) >= 2:
+                        break
+                    page.wait_for_timeout(100)
+                texts = sorted(json.loads(f.read_text())['text'] for f in (repo / 'messages/aaaa0001').glob('*.json'))
+                check(page, texts == ['Do test 15 first.', 'Then test 16.'] and ta.input_value() == '',
+                      f'{mod} sends the message typed; not while composing {texts}', failures)
                 check(page, narrow(), 'status: no sideways scroll', failures)
                 if shots:
                     page.screenshot(path=f'{shots}/{label}-status.png', full_page=True)
@@ -2546,7 +2561,8 @@ def run(loop_bin, graph, shots):
                 page.locator('.bundle .bpr.cls-high .bsec').click()
                 check(page, page.locator('details.section#ca-650').get_attribute('open') is not None
                       and page.locator('details.section#ca-651').get_attribute('open') is None, 'Bundle: Review ↑ opens its section', failures)
-                page.locator('.answer button.primary').click()
+                # Cmd+Return (Ctrl+Return off a Mac) in a PR's note presses the item's Send review.
+                page.locator('.bundle .bpr.cls-high textarea').press('Meta+Enter' if label == 'computer' else 'Control+Enter')
                 page.wait_for_selector('.bundle >> text=3 of 3 with your verdict')
                 ans = [json.loads(f.read_text()) for f in (repo / f'answers/{bid}').glob('*.json')]
                 check(page, len(ans) == 1 and ans[0]['text'] == 'Thanks.' and ans[0]['prs'] == [
