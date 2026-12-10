@@ -121,7 +121,7 @@
     const { x, y, w, h, s, font } = cloudAt(session.pct, at.x, at.y, at.arc, at.mid);
     const puffs = [[-0.28, 0.05, 0.3], [0, -0.18, 0.38], [0.26, 0.02, 0.32], [-0.08, 0.16, 0.3], [0.12, 0.17, 0.28]]
       .map(([dx, dy, r]) => `<circle cx="${f(x + dx * w)}" cy="${f(y + dy * h)}" r="${f(r * h)}"/>`).join('');
-    const text = `5h ${Math.round(session.pct)}%`;
+    const text = `${Math.round(session.pct)}%`;
     return {
       svg: `<g class="cloud"${op}><g fill="${CLOUD.edge}" transform="translate(0 ${f(0.12 * s)})">${puffs}</g>`
         + `<g fill="${CLOUD.fill}">${puffs}</g>`

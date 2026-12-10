@@ -240,7 +240,8 @@ test('the 5-hour usage is a cloud sliding over the sun, its percentage in it, th
     assert.ok((c0.x - sun.x) * (mid - sun.x) > 0, `${week}%: it comes in from the scene's middle`);
     assert.ok(Math.abs(c50.x - sun.x) < Math.abs(c0.x - sun.x) && c100.x === sun.x, `${week}%: at 100% it covers the sun`);
     assert.ok(c0.x - c0.w / 2 >= 0 && c0.x + c0.w / 2 <= sc.L.width, `${week}%: the cloud stays over the farm`);
-    assert.match(at(16).svg, /<text class="cloudlabel"[^>]*>5h 16%<\/text>/);
+    assert.match(at(16).svg, /<text class="cloudlabel"[^>]*>16%<\/text>/);
+    assert.doesNotMatch(at(16).svg, /5h/, 'the percentage alone');
     assert.match(at(16).svg, /a cloud over it at 16% of the 5-hour usage/);
     const i = (x) => at(16).svg.indexOf(x);
     assert.ok(i('<g class="cloud"') > i('<g class="sun">') && i('sunlabel') > i('<g class="cloud"'), 'over the sun, under its label');
