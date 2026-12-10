@@ -30,11 +30,10 @@
   // The collab viewer page, next to the app.
   const collabViewer = (s) => s.app_url.replace(/\/?$/, '/') + 'collab.html';
 
-  // Who decided or wrote something: the store writes the role "owner". Legacy: files written before the store's
-  // migration name the owner "Hugh"; remove this fallback once every store has run it.
-  const isOwner = (by) => by === 'owner' || by === 'Hugh';
-  // The owner's note on an issue row. Legacy: hugh_note is the field's name before the migration; remove with isOwner's.
-  const ownerNote = (r) => (r && (r.owner_note || r.hugh_note)) || '';
+  // Who decided or wrote something: the store writes the role "owner".
+  const isOwner = (by) => by === 'owner';
+  // The owner's note on an issue row.
+  const ownerNote = (r) => (r && r.owner_note) || '';
 
   return { DEFAULTS, merge, collabViewer, isOwner, ownerNote };
 });

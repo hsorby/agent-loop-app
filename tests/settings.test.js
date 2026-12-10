@@ -48,11 +48,10 @@ test('the hive takes the director, the implementer prefix and the default priori
   assert.deepEqual([H.ROLE_TEXT.loop, H.ROLE_TEXT.implement], ['LOOP', 'IMPLEMENT']);
 });
 
-test('the owner is the role "owner"; files from before the store\'s migration name them and use hugh_note', () => {
+test('the owner is the role "owner" and their note is owner_note; the names from before the store\'s migration are not', () => {
   assert.ok(S.isOwner('owner') && !S.isOwner('issue-triage-owl') && !S.isOwner(undefined));
   assert.equal(S.ownerNote({ owner_note: 'look' }), 'look');
   assert.equal(S.ownerNote({}), '');
-  // Legacy: remove with the fallback in settings.js.
-  assert.ok(S.isOwner('Hugh'));
-  assert.equal(S.ownerNote({ hugh_note: 'old' }), 'old');
+  assert.ok(!S.isOwner('Hugh'));
+  assert.equal(S.ownerNote({ hugh_note: 'old' }), '');
 });
