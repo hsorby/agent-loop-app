@@ -2,7 +2,7 @@
 //   TZ=Pacific/Auckland node tools/tree_examples.js OUTDIR   -> OUTDIR/year-{1,2,5}.svg and OUTDIR/stats.json
 // The usage model (all fixed by USAGE_SEED; the tree itself uses growth.js's default seed):
 //   papers: weekdays read on 60%, weekend days on 25%, 1 paper (2 on 10% of read days): ~200 a year; each in
-//   one of Hugh's topic collections (TOPICS, drawn with the weights given; 8% in none, which grow the trunk);
+//   one of the owner's topic collections (TOPICS, drawn with the weights given; 8% in none, which grow the trunk);
 //   deadlines: 28 a year, 25 met (ticked 0-5 days before), 3 missed (ticked 2-6 days late);
 //   papers submitted: 3 a year, the first the CMPB 2026 paper; published half a year after submission (the
 //   CMPB paper already is); citations c = A * y^1.3, y years since publication, A drawn in 4-15.
@@ -13,7 +13,7 @@ const G = require('../growth.js');
 const USAGE_SEED = 'usage-2026-11-23';
 const START = '2026-11-23';
 const CMPB = { doi: '10.1016/j.cmpb.2026.109528', title: 'Accounting for approximation errors using surrogate-based parameter estimation of cardiac mechanics digital twins' };
-// A subset of Hugh's Zotero topic collections (state/zotero_collections.json) with how often a paper lands in each.
+// A subset of the owner's Zotero topic collections (state/zotero_collections.json) with how often a paper lands in each.
 const TOPICS = [
   ['physiology / circulatory / full_system', 10], ['physiology / circulatory / arterial', 5], ['physiology / circulatory / venous', 3],
   ['physiology / cardiac / heart_model', 7], ['physiology / cardiac / valves', 2], ['physiology / autonomic / baroreflex', 4],

@@ -1,4 +1,4 @@
-// The growth tree: a pure function of Hugh's Mine entries, personal/tree.json (seed, creature names) and
+// The growth tree: a pure function of the owner's Mine entries, personal/tree.json (seed, creature names) and
 // state/citations.json (citation counts by DOI). Nothing here reads the network or the clock: callers pass
 // `now`, so the same inputs always give the same tree, and the hourly creature walk is fixed per hour.
 // Loaded in the browser (window.LoopGrowth) and by Node (tests, tools/tree_examples.js).
@@ -49,7 +49,7 @@
 
   // ---------------------------------------------------------------- growth rules
 
-  // Multiplier (Hugh, Q-0027): a good day is one with a paper read and no deadline passing. The n-th good
+  // Multiplier (the owner, Q-0027): a good day is one with a paper read and no deadline passing. The n-th good
   // day in a row multiplies that day's growth by 1 + 0.2 (n - 1), up to 2: 1x, 1.2x, 1.4x, 1.6x, 1.8x, 2x.
   // It sets the length of the segment each paper grows (and so the wood it adds), nothing else.
   const STREAK_STEP = 0.2;
@@ -57,11 +57,11 @@
   const multOf = (streak) => (streak > 0 ? Math.min(MAX_MULT, 1 + STREAK_STEP * (streak - 1)) : 1);
   // Lengths, in tree units (drawn as metres on the height scale; a block is CELL units). A paper's segment is
   // SEG x its multiplier, shrinking along a long branch as 1/sqrt(1 + k/SEG_HALF) for its k-th paper, so one
-  // busy collection does not outgrow the whole tree. Only the paper's own collection grows (Hugh, C-0006): a
+  // busy collection does not outgrow the whole tree. Only the paper's own collection grows (the owner, C-0006): a
   // collection with no paper of its own (a parent of the paper's collection) is a STUB, one STUB longer for each
   // further subcollection born on it, so its subtopics have room. From the sapling stage (SAPLING units grown) the
   // trunk's height is TRUNK_BASE + TRUNK_K sqrt(growth so far); a seedling starts SEEDLING tall and rises in a
-  // straight line to that height at SAPLING, so it starts small (Hugh). Each paper adds the rise it causes as a
+  // straight line to that height at SAPLING, so it starts small (the owner). Each paper adds the rise it causes as a
   // trunk segment, and its wood thickens the trunk (Leonardo's rule, below).
   const SEG = 1;
   const SEG_HALF = 20;
@@ -73,7 +73,7 @@
   const grownHeight = (grown) => TRUNK_BASE + TRUNK_K * Math.sqrt(grown);
   const trunkHeight = (grown) => (grown >= SAPLING ? grownHeight(grown)
     : SEEDLING + (grownHeight(SAPLING) - SEEDLING) * Math.max(0, grown) / SAPLING);
-  // A young tree is the same tree drawn smaller (Hugh, Q-0036): below SAPLING units grown the whole drawing,
+  // A young tree is the same tree drawn smaller (the owner, Q-0036): below SAPLING units grown the whole drawing,
   // blocks and branches with it, is scaled by youngScale(grown) = (grown / SAPLING)^YOUNG_P, which is 0 with nothing
   // grown and 1 from SAPLING on. YOUNG_P puts the first paper's tree at FIRST_HEIGHT (5 cm). Heights: 0 m, then 5 cm
   // after 1 paper, ~1.1 m after 5, ~22 m after 20, ~44 m after 100.
@@ -90,12 +90,12 @@
   const BEND = 0.08;
   const LEAN = 14 * DEG;
   const MAX_TILT = 62 * DEG;
-  // An oak, not a poplar (Hugh, Q-0056): past the sapling stage the crown widens with growth, by the spread
+  // An oak, not a poplar (the owner, Q-0056): past the sapling stage the crown widens with growth, by the spread
   // s = sqrt((grown - SAPLING) / OAK_N), at most 1. A paper's branch segment is (1 + OAK_LEN s) longer (until the
   // crown spans the ground), its rise of
   // the trunk (1 - OAK_SLOW s) of a poplar's, and every branch leans out s OAK_LEAN more (its angle off its parent s
   // OAK_OFF more, tilting up to MAX_TILT + s OAK_TILT), and bends (1 + OAK_BEND s) faster towards its lean. Once the
-  // crown spans GROUND_M metres (the ground, fixed by Hugh) the trunk rises at the full rate again and the spread is
+  // crown spans GROUND_M metres (the ground, fixed by the owner) the trunk rises at the full rate again and the spread is
   // eased back just enough to keep the crown within it, below 0 when need be (to -1: branches leave and lean at a
   // fraction of a poplar's angles), so the tree grows up again.
   const OAK_N = 60;
@@ -452,7 +452,7 @@
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const f = (n) => (Math.round(n * 100) / 100).toString();
-  // Colours (Hugh, C-0006): brown wood, muted green leaves, each animal its own muted ink and fill.
+  // Colours (the owner, C-0006): brown wood, muted green leaves, each animal its own muted ink and fill.
   const WOOD = '#6e4b2e', GROUND = '#4f3a26', LEAF_INK = '#5d7748', LEAF_FILL = '#cbd9b4';
   const INK = '#3b2a1c', PAPER0 = '#fff', SCALE = '#b8b8b8';
   // Leaves: a diamond outline of cells, 3 wide (5 at a 1.6x multiplier or more).

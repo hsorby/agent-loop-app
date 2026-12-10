@@ -536,7 +536,7 @@ details.addlink .newentry input { font: inherit; padding: 6px 8px; border-radius
 .tchip.doing { background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); font-weight: 600; }
 .tchip.waiting { background: color-mix(in srgb, var(--wait) 20%, transparent); color: var(--wait); font-weight: 600; white-space: normal; }
 .tchip.done { text-decoration: line-through; }
-.tchip.waiting:not(.hugh) { background: var(--soft); color: var(--muted); }
+.tchip.waiting:not(.owner) { background: var(--soft); color: var(--muted); }
 .tsection { margin: 14px 0 4px; font-size: 14px; color: var(--muted); }
 .tstate { font-size: 12px; font-weight: 400; color: var(--muted); }
 .tstate.working { color: var(--ok); }
