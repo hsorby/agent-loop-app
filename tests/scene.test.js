@@ -241,7 +241,7 @@ test('day: the sun rises at the left at 0%, is highest at 47.5%, sets at the rig
   assert.doesNotMatch(S.scene(young(), AGENTS).svg, /class="sun"|data-k="sky"/, 'no usage figure: no sun');
 });
 
-test('the 5-hour usage is a cloud sliding over the sun, with no text in it, the sky darker as it fills', () => {
+test('the 5-hour usage is a cloud sliding over the sun, its percentage in it, the sky darker as it fills', () => {
   const skyFill = (svg) => /<rect x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" fill="(#[0-9a-f]{6})"\/>/.exec(svg)[1];
   for (const week of [20, 80]) {                                     // the sun on the left, then on the right
     const at = (pct) => S.scene(young(), AGENTS, { usage: { pct: week }, session: { pct } });
@@ -251,8 +251,8 @@ test('the 5-hour usage is a cloud sliding over the sun, with no text in it, the 
     assert.ok((c0.x - sun.x) * (mid - sun.x) > 0, `${week}%: it comes in from the scene's middle`);
     assert.ok(Math.abs(c50.x - sun.x) < Math.abs(c0.x - sun.x) && c100.x === sun.x, `${week}%: at 100% it covers the sun`);
     assert.ok(c0.x - c0.w / 2 >= 0 && c0.x + c0.w / 2 <= sc.L.width, `${week}%: the cloud stays over the hive`);
-    assert.match(at(16).svg, /<g class="cloud"><g [^>]*>(<circle [^>]*\/>){5}<\/g><g [^>]*>(<circle [^>]*\/>){5}<\/g><\/g>/, 'the cloud is puffs only');
-    assert.doesNotMatch(at(16).svg, /cloudlabel|5h 16%/, 'no text in the cloud');
+    assert.match(at(16).svg, /<text class="cloudlabel"[^>]*>16%<\/text>/);
+    assert.doesNotMatch(at(16).svg, /5h/, 'the percentage alone');
     assert.match(at(16).svg, /a cloud over it at 16% of the 5-hour usage/);
     const i = (x) => at(16).svg.indexOf(x);
     assert.ok(i('<g class="cloud"') > i('<g class="sun">') && i('sunlabel') > i('<g class="cloud"'), 'over the sun, under its label');

@@ -26,9 +26,9 @@
   const SUN = { per: 100, r: 2, ray: 1.3, font: 1.7, ground: 9, margin: 8, lift: 5, peakM: 5,
     core: '#f7c948', edge: '#ee9a2e', ink: '#6b4a10' };
   // The 5-hour usage (the snapshot's sky.session) is a cloud over the sun: beside it at 0%, sliding in from the
-  // scene's middle to cover it at 100% (no text: tapping the sun gives the figures); by day the sky turns overcast towards OVERCAST
+  // scene's middle to cover it at 100%, its percentage written in it; by day the sky turns overcast towards OVERCAST
   // as it fills (eased, (pct / 100)^2), darkest when the 5 hours are used up.
-  const CLOUD = { fill: '#ffffff', edge: '#9aa3ad', w: 3.2, h: 1.5 };
+  const CLOUD = { fill: '#ffffff', edge: '#9aa3ad', ink: '#3f4852', w: 3.2, h: 1.5 };
   const OVERCAST = '#8e96a3';
   const LAMP = { glass: '#fff1b8', base: '#8a8577', glow: '#ffd77a', reach: 34 };
   const HOME_MAX = 100;         // the most sky above the surface the default view rises to, to hold the sun's arc
@@ -113,17 +113,20 @@
   // The cloud for the 5-hour usage pct over the sun at (x, y) on arc; mid: the scene's middle (it comes in from that
   // side). -> {x, y, w, h, cover (0..1: how far over the sun), svg, hit}.
   function cloudAt(pct, x, y, arc, mid) {
-    const p = Math.max(0, Math.min(1, (pct || 0) / 100)), { s, reach } = arc;
+    const p = Math.max(0, Math.min(1, (pct || 0) / 100)), { s, reach, font } = arc;
     const w = CLOUD.w * reach, h = CLOUD.h * reach, dir = x > mid ? -1 : 1;
-    return { x: x + dir * (1 - p) * (w / 2 + reach), y: y + 0.1 * reach, w, h, cover: p, s };
+    return { x: x + dir * (1 - p) * (w / 2 + reach), y: y + 0.1 * reach, w, h, cover: p, s, font };
   }
   function cloudSvg(session, at, op) {
-    const { x, y, w, h, s } = cloudAt(session.pct, at.x, at.y, at.arc, at.mid);
+    const { x, y, w, h, s, font } = cloudAt(session.pct, at.x, at.y, at.arc, at.mid);
     const puffs = [[-0.28, 0.05, 0.3], [0, -0.18, 0.38], [0.26, 0.02, 0.32], [-0.08, 0.16, 0.3], [0.12, 0.17, 0.28]]
       .map(([dx, dy, r]) => `<circle cx="${f(x + dx * w)}" cy="${f(y + dy * h)}" r="${f(r * h)}"/>`).join('');
+    const text = `${Math.round(session.pct)}%`;
     return {
       svg: `<g class="cloud"${op}><g fill="${CLOUD.edge}" transform="translate(0 ${f(0.12 * s)})">${puffs}</g>`
-        + `<g fill="${CLOUD.fill}">${puffs}</g></g>`,
+        + `<g fill="${CLOUD.fill}">${puffs}</g>`
+        + `<text class="cloudlabel" x="${f(x)}" y="${f(y + 0.32 * font)}" font-size="${f(0.8 * font)}" font-weight="700"`
+        + ` text-anchor="middle" ${MONO} fill="${CLOUD.ink}">${text}</text></g>`,
       box: { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 },
     };
   }
