@@ -47,10 +47,19 @@
   // A session's size by its role: the director is the queen; implementers and high priority large, med medium, low small.
   const sizeOf = (role) => ({ loop: 'queen', implement: 'large', high: 'large', med: 'medium', low: 'small' }[role] || 'medium');
 
+  // The meadow in each season of the weekly usage (snap.sky.season; summer without one): its grass and light grass, and
+  // specks on every `every`-th block, `up` above the topsoil: spring blossom, autumn's fallen leaves; winter is snow,
+  // covering every block (full).
+  const MEADOW = {
+    spring: { grass: '#76a050', light: '#98c06a', speck: '#f4b6c8', every: 5, up: 2 },
+    summer: { grass: '#6f8a55', light: '#87a068' },
+    autumn: { grass: '#8a874c', light: '#a39a5a', speck: '#d2803a', every: 4, up: 1 },
+    winter: { grass: '#cfdbe6', light: '#f7fafc', full: true },
+  };
   const SHAPES = ['oval', 'bean', 'twin', 'tall', 'wide'];
   const CONTENTS = ['eggs', 'brood', 'pollen', 'nectar', 'wax', 'propolis'];
   const C = {
-    sky: '#f3f2ea', snore: '#e9ecff', alert: '#e8590c', grass: '#6f8a55', grassLight: '#87a068', topsoil: '#7d5e42', soil: '#6e5139',
+    sky: '#f3f2ea', snore: '#e9ecff', alert: '#e8590c', topsoil: '#7d5e42', soil: '#6e5139',
     bough: '#6e4b2e', boughDark: '#523621', boughLight: '#86603d', leaf: '#5d7748', leafLight: '#cbd9b4',
     comb: '#ecd49a', combLine: '#cfae6c', wall: '#f7df94', hollow: '#6f4a22', dark: '#3d3a36', walk: '#a87a3a', royalWalk: '#f0ae1c',
     honey: '#f6b21b', glint: '#fff3c0', egg: '#fbf7ea', brood: '#f1e6c8', pollen: '#c7832a', nectar: '#f1dd96', wax: '#e6cf95', propolis: '#8a4f2b',
@@ -474,7 +483,8 @@
   }
 
   // The hive's drawing without its <svg> wrapper: {body, hits, L, zz, alerts}, in blocks (y down, the meadow at
-  // L.surface). opts: {t (seconds, for the bees), mini (no names, no tap targets)}.
+  // L.surface). opts: {t (seconds, for the bees), mini (no names, no tap targets), leaves ([ink, fill] of the bough's
+  // leaves; its own green when left out)}. The meadow is in the colours of snap.sky.season (MEADOW).
   // Bees are <g class="bee" data-c=<cluster index> | data-p=<path index> data-a=<bee>>, for theme.js to move; lit cells
   // glow as <circle class="glow" data-role=<role>>; a blocked cluster has <path class="caps"> and its bee, <g class="sealed">, faint under them.
   // hits holds the tap targets: data-k="cluster" (a group per cluster, data-i its index in layout().clusters; LOOP's holds the
@@ -488,12 +498,15 @@
   function parts(snap, opts = {}) {
     const L = layout(snap, opts), held = !!((snap || {}).sky || {}).held;
     const [sx0, sx1] = opts.span || [0, L.width];
+    const [leaf, leafLight] = opts.leaves || [C.leaf, C.leafLight];
     const px = new Map();
-    for (let i = Math.floor(sx0); i < sx1; i++) {                  // the meadow's grass
+    const M = MEADOW[((snap || {}).sky || {}).season] || MEADOW.summer;
+    for (let i = Math.floor(sx0); i < sx1; i++) {                  // the meadow's grass, in the season's colours
       px.set(`${i},${L.surface}`, C.topsoil);
       const g = hash('grass', i) % 4;
-      if (g < 3) px.set(`${i},${L.surface - 1}`, g ? C.grass : C.grassLight);
-      if (hash('g', i) % 6 === 0) px.set(`${i},${L.surface - 2}`, C.grassLight);
+      if (g < 3 || M.full) px.set(`${i},${L.surface - 1}`, g ? M.grass : M.light);
+      if (hash('g', i) % 6 === 0) px.set(`${i},${L.surface - 2}`, M.light);
+      if (M.speck && hash('speck', i) % M.every === 0) px.set(`${i},${L.surface - (M.up || 1)}`, M.speck);
     }
     let comb = '', trails = '', groups = '', flowers = '';
     if (L.clusters.length) {
@@ -504,7 +517,7 @@
           px.set(`${i},${j}`, j === L.bough - 1 ? C.boughDark : hash('bark', i, j) % 9 ? C.bough : C.boughLight);
         }
         if (i < L.width && hash('twig', i) % 13 === 0) {
-          for (const [dx, dy, c] of [[0, -1, C.bough], [0, -3, C.leaf], [-1, -2, C.leaf], [1, -2, C.leaf], [0, -2, C.leafLight]]) px.set(`${i + dx},${L.roof + dy}`, c);
+          for (const [dx, dy, c] of [[0, -1, C.bough], [0, -3, leaf], [-1, -2, leaf], [1, -2, leaf], [0, -2, leafLight]]) px.set(`${i + dx},${L.roof + dy}`, c);
         }
       }
       const taken = new Set(L.clusters.flatMap((cl) => cl.cells.map((c) => `${c.i},${c.j}`)));

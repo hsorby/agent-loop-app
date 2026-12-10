@@ -346,3 +346,21 @@ test('a "!" on the cluster of a session idle with work, drawn over the night sha
   const dark = S.scene(young(), agents, { usage: { pct: 95, held: true } });
   assert.ok(dark.svg.indexOf('nightshade') < dark.svg.indexOf('idlebang'), 'drawn over the night shade');
 });
+
+test('the seasons of the weekly usage: the meadow, the bough\'s leaves and the tree\'s leaves in its colours', () => {
+  const st = grown(5 * 365);
+  assert.ok(st.leaves.length > 0);
+  const meadow = { spring: '#98c06a', summer: '#87a068', autumn: '#a39a5a', winter: '#f7fafc' };
+  const fills = (svg) => new Set([...svg.matchAll(/fill="(#[0-9a-f]{6})"/g)].map((m) => m[1]));
+  for (const [pct, season] of [[10, 'spring'], [30, 'summer'], [60, 'autumn'], [80, 'winter']]) {
+    const f = fills(S.scene(st, AGENTS, { usage: { pct } }).svg), [ink, fill] = G.SEASON_LEAF[season];
+    assert.ok(f.has(meadow[season]) && f.has(ink) && f.has(fill), `${pct}%: ${season}'s meadow and leaves`);
+    for (const other of Object.keys(meadow).filter((o) => o !== season)) assert.ok(!f.has(G.SEASON_LEAF[other][1]), `${pct}%: no ${other} leaves`);
+  }
+  const f = fills(S.scene(st, AGENTS, { usage: { pct: 60 } }).svg);
+  assert.ok(f.has('#d2803a'), 'autumn: fallen leaves on the meadow');
+  assert.ok(fills(S.scene(st, AGENTS, { usage: { pct: 10 } }).svg).has('#f4b6c8'), 'spring: blossom on the meadow');
+  // No weekly figure: summer, as before seasons.
+  const none = fills(S.scene(st, AGENTS).svg);
+  assert.ok(none.has(meadow.summer) && none.has(G.SEASON_LEAF.summer[1]) && !none.has(G.SEASON_LEAF.autumn[1]) && !none.has(meadow.winter));
+});

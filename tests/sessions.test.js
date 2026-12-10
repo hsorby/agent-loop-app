@@ -82,6 +82,15 @@ test('weeklyUsage: the guard\'s figure first, else the /usage reading\'s weekly 
   assert.equal(S.weeklyUsage(null, null, now), null);
 });
 
+test('seasonOf: spring up to the first bound, summer, autumn, then winter from the last; null with no figure', () => {
+  assert.deepEqual(S.SEASONS, ['spring', 'summer', 'autumn', 'winter']);
+  const at = (pct, b) => S.seasonOf(pct, b);
+  assert.deepEqual([0, 24.9, 25, 49, 50, 74, 75, 100, 120].map((p) => at(p)),
+    ['spring', 'spring', 'summer', 'summer', 'autumn', 'autumn', 'winter', 'winter', 'winter']);
+  assert.deepEqual([9, 10, 60, 95].map((p) => at(p, [10, 60, 95])), ['spring', 'summer', 'autumn', 'winter']);
+  assert.equal(at(null), null);
+});
+
 test('pathMessages: a pair\'s count, how many each way, and its messages newest first', () => {
   const msgs = { messages: [{ at: '2026-11-23T01:00:00Z', from: 'LOOP', to: 'HIGH-a', text: 'first' },
     { at: '2026-11-23T02:00:00Z', from: 'HIGH-a', to: 'LOOP', text: 'second' },
@@ -104,7 +113,7 @@ test('the snapshot: sessions in the app\'s order with their role, mood, tokens a
   assert.deepEqual(sn.colours, S.COLOURS);
   assert.deepEqual([sn.maintainer, sn.profiler, sn.triage, sn.tree, sn.branchNames], [null, null, null, null, false]);
   assert.deepEqual(sn.tasks, { total: 0, queued: [] });
-  assert.deepEqual(sn.sky, { night: false, lamp: false, held: false, sunset: 95, weekly: null, session: null });
+  assert.deepEqual(sn.sky, { night: false, lamp: false, held: false, sunset: 95, season: null, seasons: [25, 50, 75], weekly: null, session: null });
   assert.doesNotThrow(() => JSON.stringify(sn), 'plain data');
 });
 
@@ -129,7 +138,9 @@ test('the snapshot: tasks queued by session (with its role), and the sky from th
     usage: { pct: 40, stale: true }, session: { name: 'Session', pct: 70 } });
   assert.deepEqual(sn.tasks, { total: 6, queued: [{ for: 'HIGH-a', role: 'high', count: 3 }, { for: 'LOW-d', role: 'low', count: 2 },
     { for: 'not-in-the-hive', role: 'med', count: 1 }] });
-  assert.deepEqual(sn.sky, { night: false, lamp: false, held: false, sunset: 95, weekly: { pct: 40, stale: true }, session: { pct: 70 } });
+  assert.deepEqual(sn.sky, { night: false, lamp: false, held: false, sunset: 95, season: 'summer', seasons: [25, 50, 75],
+    weekly: { pct: 40, stale: true }, session: { pct: 70 } });
+  assert.equal(S.snapshot({ agents: AGENTS }).sky.season, null, 'no weekly figure: no season');
 });
 
 test('the snapshot: asleep only while the usage hold is on (a woken, working session is awake); null otherwise', () => {

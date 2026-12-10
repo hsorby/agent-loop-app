@@ -10,6 +10,11 @@ fruit at the tree's foot). The app loads `themes/<theme>/`. A theme that is miss
 and the Hive tab says why at its top. This folder can become a separate repository, added as a submodule at the same
 path (`themes/`): nothing in the app names a theme's files but the theme's own `theme.json`.
 
+The weekly usage also sets the season (`sky.season` below): spring up to 25%, summer to 50%, autumn to 75%, winter
+after that. The owner moves those bounds in `settings.json` (three increasing percentages between 0 and 100):
+
+    {"seasons": [25, 50, 75]}
+
 ## What the app keeps, and what a theme does
 
 | The app (`sessions.js`, `growth.js`, `app.js`) | The theme |
@@ -92,7 +97,9 @@ Plain data (JSON-safe), built by `sessions.js` `snapshot()`:
   tasks: {total, queued: [{for, role, count}]}, // tasks to do or under way; queued by session, by name
   sky: {night, lamp, held, sunset,              // night: held, or the weekly usage at sunset % or more; lamp: at
         weekly: {pct, stale} | null,            //   night, the guard overridden or a session woken; weekly: the
-        session: {pct} | null},                 //   weekly usage; session: the 5-hour usage
+        session: {pct} | null,                  //   weekly usage; session: the 5-hour usage; season: spring,
+        season, seasons},                       //   summer, autumn or winter (null with no weekly figure); seasons:
+                                                //   the % where summer, autumn and winter begin (settings.json)
   tree,                                         // growth.derive()'s state, for the growth kit
   branchNames,                                  // the owner asked for the branches' names
 }
@@ -106,7 +113,8 @@ The maintainer, GOD and the triage owl are never in `sessions`, and their messag
 api.show(target, tapped)   // -> true when the app has an info line for target (draw it as hovered or tapped),
                            //    false when it has none; show(null, true) clears it back to the hint
 api.growth                 // the tree's drawing kit (growth.js): parts(state, opts), layout(state), treeScale(state),
-                           //    rng(...), GULL, BIRD_INK, GULL_FILL; so every theme draws the same tree
+                           //    rng(...), GULL, BIRD_INK, GULL_FILL, SEASON_LEAF (the leaves' [ink, fill] in each
+                           //    season); so every theme draws the same tree. parts' opts.season colours its leaves
 api.store.get(key)         // this device's storage, the theme's own keys only
 api.store.set(key, value)
 ```
