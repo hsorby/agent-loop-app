@@ -5,7 +5,8 @@ picture. The owner picks one in the store's `settings.json`:
 
     {"theme": "hive"}
 
-The app loads `themes/<theme>/`. A theme that is missing, broken, or made for another contract falls back to `hive`,
+There are two: `hive` (the default) and `antfarm` (the sessions as anthills over their anthomes, the director a pile of
+fruit at the tree's foot). The app loads `themes/<theme>/`. A theme that is missing, broken, or made for another contract falls back to `hive`,
 and the Hive tab says why at its top. This folder can become a separate repository, added as a submodule at the same
 path (`themes/`): nothing in the app names a theme's files but the theme's own `theme.json`.
 
