@@ -142,3 +142,36 @@ test('godEntries: GOD\'s latest profile, its open questions and its other open c
   assert.equal(S.godEntries([it('C-0002', 'review', 'GOD', 'Notes')]).profile.id, 'C-0002', 'no profile: its newest content');
   assert.deepEqual(S.godEntries([]), { profile: null, questions: [], open: [] });
 });
+
+test('the login block: missing or partial is not expired; the sessions and since are kept', () => {
+  assert.deepEqual(S.loginOf({}), { expired: false, since: null, sessions: [] });
+  assert.deepEqual(S.loginOf(null), { expired: false, since: null, sessions: [] });
+  assert.deepEqual(S.loginOf({ login: { expired: 'yes', sessions: 'a' } }), { expired: false, since: null, sessions: [] });
+  const l = S.loginOf({ login: { expired: true, since: '2026-12-10T03:00:00Z', sessions: ['merge-coordinator', '', 7, 'LOOP'] } });
+  assert.deepEqual(l, { expired: true, since: '2026-12-10T03:00:00Z', sessions: ['merge-coordinator', 'LOOP'] });
+});
+
+test('the login banner: how many sessions stopped and /login; none when not expired', () => {
+  assert.equal(S.loginHeadline(S.loginOf({})), null);
+  assert.equal(S.loginHeadline({ expired: true, since: null, sessions: ['a'] }), '1 session stopped: the Claude login expired.');
+  assert.equal(S.loginHeadline({ expired: true, since: null, sessions: ['a', 'b'] }), '2 sessions stopped: the Claude login expired.');
+  assert.match(S.loginHeadline({ expired: true, since: null, sessions: [] }), /^Sessions stopped:/);
+  assert.match(S.LOGIN_FIX, /\/login/);
+});
+
+test('a row stopped by the login is known by its why', () => {
+  assert.equal(S.loginStopped({ state: 'stalled', why: 'login expired' }), true);
+  assert.equal(S.loginStopped({ state: 'stalled', why: ' Login Expired ' }), true);
+  assert.equal(S.loginStopped({ state: 'blocked', why: 'waiting on Q-0001' }), false);
+  assert.equal(S.loginStopped({}), false);
+});
+
+test('one notification per expiry, keyed on since', () => {
+  const a = { expired: true, since: '2026-12-10T03:00:00Z', sessions: ['x'] };
+  assert.equal(S.loginNotify(a, null), true, 'a new expiry');
+  assert.equal(S.loginNotify(a, S.loginKey(a)), false, 'the same expiry again: no second one');
+  assert.equal(S.loginNotify({ ...a, sessions: ['x', 'y'] }, S.loginKey(a)), false, 'more sessions, same expiry');
+  assert.equal(S.loginNotify({ ...a, since: '2026-12-11T01:00:00Z' }, S.loginKey(a)), true, 'a later expiry');
+  assert.equal(S.loginNotify({ expired: false, since: null, sessions: [] }, null), false, 'not expired');
+  assert.equal(S.loginKey({ expired: true, since: null, sessions: [] }), 'expired', 'no since: still one key');
+});

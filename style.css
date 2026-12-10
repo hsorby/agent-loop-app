@@ -531,6 +531,13 @@ details.addlink .newentry input { font: inherit; padding: 6px 8px; border-radius
 .tdone { margin: 12px 0; } .tdone summary { cursor: pointer; color: var(--muted); }
 .idlework { margin-top: 4px; color: #c2410c; } .badge.idle { background: #c2410c; color: #fff; font-weight: 700; }
 .skyinfo .srow { margin-top: 2px; } .skyinfo .slimits { margin: 4px 0; } .ausage.stale { color: var(--muted); font-weight: 400; }
+.loginbanner { background: color-mix(in srgb, var(--high) 20%, var(--bg)); color: var(--ink); padding: 8px 16px; font-size: 14px; text-align: center; border-bottom: 2px solid var(--high); }
+.loginbanner .lhead { font-weight: 700; }
+.loginbanner .lcmd { display: inline-block; margin: 4px 0; font-size: 16px; font-weight: 700; user-select: all; }
+.loginbanner .lwho { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.loginbanner .notifyme { margin-top: 6px; }
+.badge.login, .badge.hmood.login { background: var(--high); color: #fff; font-weight: 600; }
+.awhy.login { color: var(--high); font-weight: 600; }
 .heldbanner { background: color-mix(in srgb, var(--ask) 22%, var(--bg)); color: var(--ink); padding: 8px 16px; font-size: 14px; font-weight: 600; text-align: center; }
 .permh .n { color: var(--muted); font-weight: 400; }
 

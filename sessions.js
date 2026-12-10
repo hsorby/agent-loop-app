@@ -141,6 +141,31 @@
     };
   }
 
+  // ---------------------------------------------------------------- the Claude login
+
+  // status.json `login` ({expired, since, sessions}): the sessions stopped because the Claude login expired. A status
+  // without the block (an older ledger) is not expired.
+  function loginOf(status) {
+    const l = (status && status.login) || {};
+    const sessions = Array.isArray(l.sessions) ? l.sessions.filter((n) => typeof n === 'string' && n) : [];
+    return { expired: l.expired === true, since: typeof l.since === 'string' && l.since ? l.since : null, sessions };
+  }
+  // A status row stopped by the expired login (state "stalled", why "login expired").
+  const LOGIN_WHY = 'login expired';
+  const loginStopped = (row) => String((row && row.why) || '').trim().toLowerCase() === LOGIN_WHY;
+  // The banner's and the notification's headline, or null when the login has not expired. What to do (LOGIN_FIX) goes
+  // after it, with /login on a line of its own in the banner.
+  function loginHeadline(login) {
+    if (!login.expired) return null;
+    const n = login.sessions.length;
+    return `${n ? `${n} session${n === 1 ? '' : 's'}` : 'Sessions'} stopped: the Claude login expired.`;
+  }
+  const LOGIN_FIX = 'Run /login in any session.';
+  // One notification per expiry: its key is when it began (login.since). `last` is the key already notified.
+  const loginKey = (login) => (login.expired ? login.since || 'expired' : null);
+  const loginNotify = (login, last) => { const k = loginKey(login); return k != null && k !== last; };
+
   return { PRIORITIES, setPriorities, setSettings, priorityOf, roleOf, roleRank, moodOf, COLOURS, ROLE_ORDER, ROLE_TEXT,
-    MOOD_ORDER, isGod, isOwl, godEntries, SUN_PCT, skyOf, pathMessages, snapshot };
+    MOOD_ORDER, isGod, isOwl, godEntries, SUN_PCT, skyOf, pathMessages, snapshot,
+    loginOf, LOGIN_WHY, LOGIN_FIX, loginStopped, loginHeadline, loginKey, loginNotify };
 }));
