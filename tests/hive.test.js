@@ -1,7 +1,8 @@
-// Unit tests for hive.js (the hive): node --test tests/hive.test.js
+// Unit tests for themes/hive/hive.js (the hive), drawing the app's snapshot: node --test tests/hive.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const H = require('../hive.js');
+const { H, Sessions } = require('./hive_kit.js');
+const LIGHTS = Sessions.COLOURS;
 
 const ag = (name, state = 'working', tokens = null, extra = {}) =>
   ({ name, state, running: true, ...(tokens == null ? {} : { week_tokens: { total: tokens } }), ...extra });
@@ -33,44 +34,34 @@ const drawnClusters = (svg) => svg.split('<g class="glows"')[0].split(/<g class=
   .map((s) => ({ mood: s.slice(0, s.indexOf('"')), body: s.slice(s.indexOf('>') + 1) }));
 
 test('roles set the lit cells: IMPLEMENT and each priority their own colour; LOOP is the queen', () => {
-  assert.deepEqual(AGENTS.map((a) => H.roleOf(a)), ['loop', 'high', 'high', 'med', 'low', 'implement', 'med', 'med']);
-  assert.equal(H.roleOf({ name: 'git-projects-2b' }), 'med');           // no priority stored, none in the name
-  assert.equal(H.roleOf({ name: 'IMPLEMENTER' }), 'med');               // the prefix, with its dash
-  assert.equal(new Set(['high', 'med', 'low', 'implement'].map((r) => H.LIGHTS[r])).size, 4);
-  // IMPLEMENT is blue and ranks after LOOP, before the priorities.
-  assert.equal(H.LIGHTS.implement, '#3f8fe0');
-  assert.deepEqual(H.ROLE_ORDER, ['loop', 'implement', 'high', 'med', 'low']);
   const big = H.layout([{ name: 'IMPLEMENT-a', state: 'working', running: true }, { name: 'HIGH-b', state: 'working', running: true },
     { name: 'HIGH-c', state: 'blocked', running: true }, { name: 'IMPLEMENT-d', state: 'blocked', running: true }]);
   assert.deepEqual(big.clusters.map((h) => h.name), ['IMPLEMENT-d', 'IMPLEMENT-a', 'HIGH-c', 'HIGH-b']);   // by role, then mood
   const L = H.layout(AGENTS);
   assert.deepEqual(L.clusters.filter((h) => h.kind === 'queen').map((h) => h.name), ['LOOP']);
   const svg = H.svg(AGENTS);
-  for (const r of ['high', 'low', 'implement']) assert.match(svg, new RegExp(`class="glow" data-role="${r}"[^>]*fill="${H.LIGHTS[r]}"`));
+  for (const r of ['high', 'low', 'implement']) assert.match(svg, new RegExp(`class="glow" data-role="${r}"[^>]*fill="${LIGHTS[r]}"`));
   // Only cam-session (no priority: med) glows amber: the two stalled MED clusters are dark.
   assert.equal((svg.match(/class="glow" data-role="med"/g) || []).length, L.clusters.find((h) => h.name === 'cam-session').lights.length);
   const lit = drawnClusters(svg);
   L.clusters.forEach((h, i) => {
     if (h.kind !== 'home') return;
     assert.ok(h.lights.length >= 1 && h.lights.every((c) => h.cells.includes(c)), `${h.name}'s lit cells are its own`);
-    assert.ok(lit[i].body.includes(`fill="${h.mood === 'quiet' ? '#6d665e' : H.LIGHTS[h.role]}"`), `${h.name}'s lit cells are in its role's colour, or off`);
+    assert.ok(lit[i].body.includes(`fill="${h.mood === 'quiet' ? '#6d665e' : LIGHTS[h.role]}"`), `${h.name}'s lit cells are in its role's colour, or off`);
   });
 });
 
-test('a stored priority beats the name and the status row; it sets the colour, the size and the order', () => {
+test('a stored priority sets the size, the bees and the colour', () => {
   try {
-    assert.equal(H.priorityOf({ name: 'cam-session', priority: 'low' }), 'low');      // the status row's
-    H.setPriorities({ 'HIGH-a': { priority: 'low' }, 'cam-session': { priority: 'high' } });
-    assert.equal(H.roleOf({ name: 'HIGH-a' }), 'low');
-    assert.equal(H.roleOf({ name: 'cam-session', priority: 'low' }), 'high');
-    assert.equal(H.sizeOf({ name: 'cam-session' }), 'large');
-    assert.equal(H.sizeOf({ name: 'HIGH-a' }), 'small');
-    assert.equal(H.roleOf({ name: 'IMPLEMENT-e' }), 'implement');                    // a role, whatever its priority
-    const names = ['HIGH-a', 'cam-session', 'IMPLEMENT-e', 'MED-c'].sort((a, b) => H.roleRank({ name: a }) - H.roleRank({ name: b }));
-    assert.deepEqual(names, ['IMPLEMENT-e', 'cam-session', 'MED-c', 'HIGH-a']);
+    Sessions.setPriorities({ 'HIGH-a': { priority: 'low' }, 'cam-session': { priority: 'high' } });
+    const by = new Map(H.layout(AGENTS).clusters.map((h) => [h.name, h]));
+    assert.deepEqual(['cam-session', 'HIGH-a'].map((n) => by.get(n).size), ['large', 'small']);
+    assert.deepEqual(['cam-session', 'HIGH-a'].map((n) => by.get(n).bees), [H.BEES.large, H.BEES.small]);
+    assert.deepEqual(['cam-session', 'HIGH-a'].map((n) => by.get(n).light), [LIGHTS.high, LIGHTS.low]);
   } finally {
-    H.setPriorities({});
+    Sessions.setPriorities({});
   }
+  assert.equal(H.sizeOf('no-such-role'), 'medium', 'a role it does not know: a middle size');
 });
 
 test('one cluster per session on the comb, its climb down from under the bough; clusters never overlap or share a cell', () => {
@@ -186,11 +177,10 @@ test('every cluster looks different, and the same name always looks the same', (
 test('trails: one per pair that messaged; between clusters through the gallery below them, with LOOP along under the bough to the queen', () => {
   const L = H.layout(AGENTS, { messages: MSGS });
   const ghost = L.clusters.find((h) => h.name === 'ghost-agent');
-  assert.ok(ghost && ghost.mood === 'quiet' && ghost.agent.ghost && ghost.kind === 'home');
+  assert.ok(ghost && ghost.mood === 'quiet' && ghost.session.ghost && ghost.kind === 'home');
   assert.equal(L.paths.length, 4);
   const toLoop = L.paths.find((x) => x.b === 'LOOP');
-  assert.deepEqual([toLoop.count, toLoop.ab, toLoop.ba, toLoop.bees], [3, 1, 2, 3]);
-  assert.deepEqual(toLoop.msgs.map((m) => m.text), ['third', 'second', 'first']);
+  assert.deepEqual([toLoop.count, toLoop.bees], [3, 3]);
   const A = L.clusters.find((h) => h.name === 'HIGH-a'), queen = L.clusters[0];
   assert.ok(inBox(toLoop.trail[0], A.home) && toLoop.toQueen);
   assert.ok(inBox(toLoop.trail.at(-1), queen.home), 'ends in the queen\'s chamber');
@@ -286,7 +276,7 @@ test('the flowers on the meadow are the queued tasks: one each up to FLOWERS_FUL
   assert.ok(Math.abs((xs[0] + xs.at(-1)) / 2 - L.patch.cx) <= 2, 'the patch fills from its middle');
   const svg = H.svg(AGENTS, { food });
   for (const [name, role, n] of [['HIGH-a', 'high', 3], ['LOW-d', 'low', 2]]) {
-    assert.equal((svg.match(new RegExp(`<g class="flower" data-for="${name}">(?:(?!</g>).)*fill="${H.LIGHTS[role]}"`, 'g')) || []).length, n, `${name}'s flowers in its colour`);
+    assert.equal((svg.match(new RegExp(`<g class="flower" data-for="${name}">(?:(?!</g>).)*fill="${LIGHTS[role]}"`, 'g')) || []).length, n, `${name}'s flowers in its colour`);
     // Its bees fly to its own flowers.
     const end = L.clusters.find((h) => h.name === name).trail.at(-1);
     assert.ok(L.flowers.some((fl) => fl.for === name && Math.abs(fl.x + 0.5 - end.x) < 1e-9 && end.y < L.surface - fl.stem), `${name}'s bees fly to its flowers`);
@@ -345,8 +335,7 @@ test('the maintainer is a guard bee under the cluster it works with, not a clust
   assert.equal(L.guard.x, L.clusters[n].x);
   assert.ok(L.guard.y - 2.3 * L.guard.k > hm.y0 + hm.h + 2.8 && L.guard.y + 0.9 * L.guard.k < L.foot, 'on the comb, clear below its name');
   for (const o of L.clusters) assert.ok(!inBox(L.guard, o.home), `not on ${o.name}'s cluster`);
-  assert.equal(L.guard.agent.state, 'working', 'its status row, for the tap');
-  assert.deepEqual([L.guard.at, L.guard.why, L.guard.source], ['MED-c', 'stuck dialog', 'said']);
+  assert.deepEqual([L.guard.name, L.guard.at], [B, 'MED-c'], 'who it is, for the tap');
   for (const where of ['LOOP', 'no-such-session']) {                    // at LOOP, or a session not in the hive: under the queen's chamber
     const M = at(where), q = M.clusters[M.guard.cluster];
     assert.equal(q.kind, 'queen');
@@ -372,7 +361,7 @@ test('GOD (the badger session) is a hummingbird hovering left of the comb, not a
     const L = H.layout(agents, { messages: msgs }), A = H.layout(AGENTS, { messages: MSGS });
     assert.ok(!L.clusters.some((h) => h.name === G), 'no cluster');
     assert.ok(!L.paths.some((p) => p.a === G || p.b === G), 'no trails');
-    assert.equal(L.badger.agent.name, G, 'its status row, for the tap');
+    assert.equal(L.badger.name, G, 'its name, for the tap');
     assert.ok(L.pad > 0 && L.width === A.width + L.pad, 'the drawing widens by the strip');
     assert.equal(L.patch.cx, A.patch.cx + L.pad, 'everything else moves over');
     assert.equal(L.comb.x0, A.comb.x0 + L.pad, 'the comb with it');
@@ -388,8 +377,6 @@ test('GOD (the badger session) is a hummingbird hovering left of the comb, not a
   }
   const A = H.layout(AGENTS);
   assert.ok(!A.badger && A.pad === 0, 'without GOD: no hummingbird, no strip');
-  assert.ok(!H.isGod('Goddard') && !H.isGod('MED-god') && !H.isGod('badgers'), 'only badger, GOD or god-...');
-  assert.ok(H.isGod('badger') && H.isGod('god-agent-efficiency-profiling'), 'its name since T-0445, and the old one');
 });
 
 test('the triage owl session is a spider on a web under the bough, right of the comb; not a cluster, with no trails; the drawing widens by its strip', () => {
@@ -399,7 +386,7 @@ test('the triage owl session is a spider on a web under the bough, right of the 
   const L = H.layout(agents, { messages: msgs }), A = H.layout([...AGENTS, ag('GOD', 'stalled', 7e6)], { messages: MSGS });
   assert.ok(!L.clusters.some((h) => h.name === O), 'no cluster');
   assert.ok(!L.paths.some((p) => p.a === O || p.b === O), 'no trails');
-  assert.equal(L.owl.agent.name, O, 'its status row, for the tap');
+  assert.equal(L.owl.name, O, 'its name, for the tap');
   assert.equal(L.owl.y, L.bough, 'it hangs from the bough\'s underside');
   assert.ok(L.opad > 0 && L.width === A.width + L.opad, 'the drawing widens by the strip');
   assert.deepEqual([L.patch, L.comb], [A.patch, A.comb], 'nothing on the comb moves');
@@ -422,26 +409,6 @@ test('the triage owl session is a spider on a web under the bough, right of the 
   assert.ok(hit[0] <= w.x - 3.6 * w.k && hit[0] + hit[2] >= w.x + 3.6 * w.k && hit[1] <= w.y && hit[1] + hit[3] >= w.y + 8.3 * w.k, 'its tap target covers it');
   assert.doesNotMatch(H.svg(agents, { mini: true }), /data-k="owl"/, 'no tap target in the mini hive');
   assert.ok(!H.layout(AGENTS).owl && H.layout(AGENTS).opad === 0, 'without the owl session: no web, no strip');
-  assert.ok(H.isOwl('owl') && H.isOwl('LOW-owl') && !H.isOwl('bowling') && !H.isOwl('MED-issues'), 'issue-triage... or the word owl');
-});
-
-test('godEntries: GOD\'s latest profile, its open questions and its other open content, newest first', () => {
-  const it = (id, kind, from, title, status = 'open', created = '2026-11-27T10:00', category = kind === 'question' ? null : 'content') =>
-    ({ id, kind, from: { name: from, job: null }, title, status, created, category });
-  const items = [it('C-0025', 'review', 'GOD', 'Agent setup profile: tokens', 'open', '2026-11-27T15:02'),
-    it('C-0040', 'review', 'GOD', 'Draft: shorter CLAUDE.md', 'open', '2026-11-27T15:33'),
-    it('C-0010', 'review', 'GOD', 'Old profile', 'closed', '2026-11-20T09:00'),
-    it('Q-0093', 'question', 'GOD', 'Apply the shorter files?', 'open', '2026-11-27T15:33'),
-    it('Q-0090', 'question', 'GOD', 'Which findings?', 'answered'),
-    it('Q-0094', 'question', 'god-agent-efficiency-profiling', 'From its session name', 'open', '2026-11-27T16:00'),
-    it('R-0001', 'review', 'GOD', 'A PR profile', 'open', '2026-11-27T17:00', 'pr'),
-    it('Q-0001', 'question', 'HIGH-a', 'Not GOD\'s')];
-  const g = H.godEntries(items, 'god-agent-efficiency-profiling');
-  assert.equal(g.profile.id, 'C-0025', 'the newest content titled profile, not a PR review');
-  assert.deepEqual(g.questions.map((x) => x.id), ['Q-0094', 'Q-0093']);
-  assert.deepEqual(g.open.map((x) => x.id), ['C-0040']);
-  assert.equal(H.godEntries([it('C-0002', 'review', 'GOD', 'Notes')]).profile.id, 'C-0002', 'no profile: its newest content');
-  assert.deepEqual(H.godEntries([]), { profile: null, questions: [], open: [] });
 });
 
 test('opts.gap leaves open meadow at the right, for the tree: nothing on the comb moves, the meadow widens', () => {

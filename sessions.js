@@ -1,0 +1,146 @@
+// The sessions as the app sees them: each one's role, priority and mood, the sessions with a special role (the
+// maintainer, GOD, the triage owl), the sky the weekly usage makes, and the snapshot the Hive tab's theme draws
+// (themes/README.md). Data only: no drawing. Loaded in the browser (window.LoopSessions) and by Node (tests).
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.LoopSessions = api;
+}(typeof self !== 'undefined' ? self : this, () => {
+  'use strict';
+
+  // ---------------------------------------------------------------- roles
+
+  const PRIORITIES = ['high', 'med', 'low'];
+  // Session priorities (state/priorities.json {name: {priority}}), set by the app when it loads the tree.
+  let priorities = {};
+  const setPriorities = (p) => { priorities = p || {}; };
+  // The session names with a role, from the store's settings.json (LoopSettings.merge; these are its defaults).
+  let names = { director: 'LOOP', implement_prefix: 'IMPLEMENT-', default_priority: 'med' };
+  // What the app calls each role; setSettings names the director and implementers.
+  const ROLE_TEXT = { high: 'high priority', med: 'med priority', low: 'low priority', implement: 'IMPLEMENT', loop: 'LOOP' };
+  function setSettings(s) {
+    names = { director: s.sessions.director, implement_prefix: s.sessions.implement_prefix, default_priority: s.default_priority };
+    ROLE_TEXT.loop = names.director;
+    ROLE_TEXT.implement = names.implement_prefix.replace(/-$/, '');
+  }
+  const known = (p) => (PRIORITIES.includes(p) ? p : null);
+  // A session's priority: the stored one, else its status row's, else its name's HIGH-/MED-/LOW- prefix, else the
+  // default priority. A value that is not high, med or low is passed over.
+  function priorityOf(agent) {
+    const n = String(agent.name || '');
+    const m = /^(HIGH|MED|LOW)-/i.exec(n);
+    return known(priorities[n] && priorities[n].priority) || known(agent.priority) || (m ? m[1].toLowerCase() : known(names.default_priority) || 'med');
+  }
+  // The role: the director (LOOP), an implementer (the name's IMPLEMENT- prefix), else the priority.
+  function roleOf(agent) {
+    const n = String(agent.name || '');
+    if (agent.loop || n === names.director) return 'loop';
+    return n.toLowerCase().startsWith(names.implement_prefix.toLowerCase()) ? 'implement' : priorityOf(agent);
+  }
+  // The role colours, wherever the app shows a session (and handed to the theme). Order: LOOP, IMPLEMENT, high, med, low.
+  const COLOURS = { high: '#e0482f', implement: '#3f8fe0', med: '#f0a92a', low: '#5fb04a', loop: '#f3d36b' };
+  const ROLE_ORDER = ['loop', 'implement', 'high', 'med', 'low'];
+  const roleRank = (agent) => ROLE_ORDER.indexOf(roleOf(agent));
+  // blocked: waiting on the owner. working (and running). Anything else (stalled, stopped): quiet.
+  const MOOD_ORDER = ['blocked', 'working', 'quiet'];
+  function moodOf(agent) {
+    if (agent.state === 'blocked') return 'blocked';
+    if (agent.state === 'working' && agent.running !== false) return 'working';
+    return 'quiet';
+  }
+
+  // GOD: the session that profiles the agent setup (the owner, 2026-11-27), named badger, GOD or god-....
+  const isGod = (name) => /^(god|badger)\b/i.test(String(name || ''));
+  // The issue triage session (the owner, 2026-12-01): its name starts issue-triage or has the word owl.
+  const isOwl = (name) => /^issue-triage|(^|[-_ ])owl([-_ ]|$)/i.test(String(name || ''));
+
+  // GOD's entries in index.json (items posted from GOD or from its session `name`): its latest profile (the newest
+  // content entry titled "...profile...", else its newest content entry), its open questions, and its other open
+  // content entries, newest first.
+  function godEntries(items, name) {
+    const from = (it) => { const n = (it.from && it.from.name) || it.from; return isGod(n) || (name && n === name); };
+    const mine = (items || []).filter(from).sort((a, b) => String(b.created || '').localeCompare(String(a.created || '')));
+    const content = mine.filter((it) => it.kind === 'review' && it.category !== 'pr');
+    const profile = content.find((it) => /profile/i.test(it.title || '')) || content[0] || null;
+    return { profile,
+      questions: mine.filter((it) => it.kind === 'question' && it.status === 'open'),
+      open: content.filter((it) => it !== profile && it.status === 'open') };
+  }
+
+  // ---------------------------------------------------------------- the sky
+
+  // Night from SUN_PCT of the weekly usage on, or while the usage guard holds.
+  const SUN_PCT = 95;
+  // The sky for a usage figure (state/usage.json: {pct, held, override, woken, stale}, or null when unknown):
+  // {night, lamp, held, woken}. Night while held, and from SUN_PCT on (the guard overridden: `usage-guard off`). A lamp
+  // at night when the guard is overridden or an Urgent message woke a session.
+  function skyOf(usage) {
+    const u = usage || {}, woken = u.woken || [];
+    const night = !!u.held || (u.pct != null && u.pct >= SUN_PCT);
+    return { night, lamp: night && (!!u.override || woken.length > 0), held: !!u.held, woken };
+  }
+
+  // ---------------------------------------------------------------- messages
+
+  // The messages between a and b (state/messages.json): {a, b, count (the pair's), ab and ba (how many each way),
+  // msgs (newest first)}.
+  function pathMessages(messages, a, b) {
+    const pr = ((messages || {}).pairs || []).find((p) => (p.a === a && p.b === b) || (p.a === b && p.b === a)) || { count: 0 };
+    const between = ((messages || {}).messages || []).filter((m) => (m.from === a && m.to === b) || (m.from === b && m.to === a));
+    return { a, b, count: pr.count, ab: between.filter((m) => m.from === a).length, ba: between.filter((m) => m.from === b).length,
+      msgs: [...between].sort((x, y) => String(y.at).localeCompare(String(x.at))) };
+  }
+
+  // ---------------------------------------------------------------- the snapshot
+
+  // What the Hive tab's theme draws (themes/README.md has its full shape), from
+  //   agents: status.json agents[]; messages: state/messages.json; food: status.json usage.food ({total, per_session});
+  //   maintainer: status.json usage.maintainer; usage: state/usage.json with `stale` added; session: the 5-hour limit
+  //   ({pct}); tree: growth.derive(); branchNames: whether to name the branches.
+  // The maintainer, GOD and the triage owl are no session of the snapshot, and their messages are left out; a session
+  // named in messages.json but missing from the status is a quiet session marked ghost. Sessions come in the app's
+  // order: by role (LOOP, IMPLEMENT, high, med, low), then blocked, working, quiet, then by name.
+  function snapshot({ agents, messages, food, maintainer, usage, session, tree, branchNames } = {}) {
+    const mt = maintainer && maintainer.name ? maintainer : null;
+    const rows = (agents || []).filter((a) => a && a.name);
+    const god = rows.find((a) => isGod(a.name)) || null;
+    const owl = rows.find((a) => isOwl(a.name)) || null;
+    const apart = (n) => (mt && n === mt.name) || isGod(n) || isOwl(n);
+    const all = rows.filter((a) => !apart(a.name));
+    const seen = new Set(all.map((a) => a.name));
+    const pairs = ((messages || {}).pairs || []).filter((pr) => !apart(pr.a) && !apart(pr.b));
+    for (const pr of pairs) {
+      for (const n of [pr.a, pr.b]) {
+        if (n && !seen.has(n)) { seen.add(n); all.push({ name: n, state: 'stalled', running: false, ghost: true }); }
+      }
+    }
+    const sky = skyOf(usage);
+    const woken = new Set(sky.woken);
+    const sessions = all.map((a) => {
+      const mood = moodOf(a), t = Number((a.week_tokens || {}).total);
+      return { name: a.name, role: roleOf(a), mood, tokens: Number.isFinite(t) ? t : null,
+        idle: (a.idle_with_work || []).length > 0, ghost: !!a.ghost,
+        asleep: sky.held ? !(mood === 'working' && woken.has(a.name)) : null };
+    }).sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role)
+      || MOOD_ORDER.indexOf(a.mood) - MOOD_ORDER.indexOf(b.mood) || a.name.localeCompare(b.name));
+    const by = new Map(sessions.map((s) => [s.name, s]));
+    const queued = Object.entries((food || {}).per_session || {}).sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, k]) => ({ for: name, role: by.has(name) ? by.get(name).role : roleOf({ name }), count: Math.max(0, Math.round(k) || 0) }));
+    const u = usage && usage.pct != null ? usage : null;
+    return {
+      sessions, colours: { ...COLOURS },
+      maintainer: mt ? { name: mt.name, at: mt.at || null } : null,
+      profiler: god ? { name: god.name } : null,
+      triage: owl ? { name: owl.name } : null,
+      messages: pairs.filter((pr) => pr.a !== pr.b && pr.count > 0).map((pr) => ({ a: pr.a, b: pr.b, count: pr.count })),
+      tasks: { total: Math.max(0, Math.round((food || {}).total || 0)), queued },
+      sky: { night: sky.night, lamp: sky.lamp, held: sky.held, sunset: SUN_PCT,
+        weekly: u ? { pct: u.pct, stale: !!u.stale } : null,
+        session: session && session.pct != null ? { pct: session.pct } : null },
+      tree: tree || null, branchNames: !!branchNames,
+    };
+  }
+
+  return { PRIORITIES, setPriorities, setSettings, priorityOf, roleOf, roleRank, moodOf, COLOURS, ROLE_ORDER, ROLE_TEXT,
+    MOOD_ORDER, isGod, isOwl, godEntries, SUN_PCT, skyOf, pathMessages, snapshot };
+}));

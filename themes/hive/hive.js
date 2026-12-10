@@ -1,23 +1,23 @@
-// The hive: every agent in state/status.json drawn as a comb of honey bees hanging from a bough, over a meadow.
-// A pure function of the agents (no clock, no network): the same agents give the same hive on every device.
-// Loaded in the browser (window.LoopHive) and by Node (tests).
+// The hive: the sessions of the app's snapshot (themes/README.md) drawn as a comb of honey bees hanging from a bough,
+// over a meadow. A pure function of the snapshot (no clock, no network): the same snapshot gives the same hive on every
+// device. Loaded in the browser (LoopThemes.hive.Hive) and by Node (tests).
 //
-// LOOP is the queen, in her chamber in the middle of the comb. Every other session is a cluster of cells on the comb,
-// its name under it. A cluster's shape, contents and lit cells come from its name, so each looks different; its size is
-// the session's tokens, the colour of its lit cells is the session's role (HIGH, MED, LOW, IMPLEMENT or other), and
-// the number of its bees is its priority. A working session's bees fly out to the meadow and back. A session blocked
-// on the owner is capped: its bee sealed in under wax. A session that has stalled or stopped is dark and empty. The flowers
-// on the meadow are the tasks queued for the agents, each in the colour of the session it is queued for. Sessions that
-// messaged each other (state/messages.json, the last 50) are joined by a trail bees walk, through a gallery below the
-// clusters; messages with LOOP go up the comb and along under the bough to the queen. The maintainer is a guard bee
-// under the cluster of the session it is working with (status.json usage.maintainer). GOD, the session that profiles
-// the agent setup, is a hummingbird with a notepad hovering left of the comb; the issue triage session is a spider on a
-// web under the bough to the comb's right, its list of issues caught in the web. In the app's scene (scene.js) the growth tree stands on the meadow
-// to the comb's right (layout's opts.gap), and the bough is its branch.
+// The director (LOOP) is the queen, in her chamber in the middle of the comb. Every other session is a cluster of cells
+// on the comb, its name under it. A cluster's shape, contents and lit cells come from its name, so each looks
+// different; its size is the session's tokens, the colour of its lit cells is the session's role, and the number of its
+// bees is its priority. A working session's bees fly out to the meadow and back. A session blocked on the owner is
+// capped: its bee sealed in under wax. A quiet session (stalled or stopped) is dark and empty. The flowers on the meadow
+// are the tasks queued for the agents, each in the colour of the session it is queued for. Sessions that messaged each
+// other are joined by a trail bees walk, through a gallery below the clusters; messages with the director go up the
+// comb and along under the bough to the queen. The maintainer is a guard bee under the cluster of the session it is
+// working with. GOD, the session that profiles the agent setup, is a hummingbird with a notepad hovering left of the
+// comb; the issue triage session is a spider on a web under the bough to the comb's right, its list of issues caught in
+// the web. In the theme's scene (scene.js) the growth tree stands on the meadow to the comb's right (layout's opts.gap),
+// and the bough is its branch.
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.LoopHive = api;
+  else ((root.LoopThemes = root.LoopThemes || {}).hive = root.LoopThemes.hive || {}).Hive = api;
 }(typeof self !== 'undefined' ? self : this, () => {
   'use strict';
 
@@ -43,49 +43,9 @@
   // the bee sealed in while it is blocked.
   const BEES = { queen: 6, large: 5, medium: 4, small: 2 };
   const SEALED = { queen: 1, large: 2, medium: 1.6, small: 1.3 };
-  const SIZE_ORDER = ['queen', 'large', 'medium', 'small'];
-  const MOOD_ORDER = ['blocked', 'working', 'quiet'];
-
-  function sizeOf(agent) {
-    const role = roleOf(agent);
-    return { loop: 'queen', implement: 'large', high: 'large', med: 'medium', low: 'small' }[role];
-  }
-  // Session priorities (state/priorities.json {name: {priority}}), set by the app when it loads the tree.
-  let priorities = {};
-  const setPriorities = (p) => { priorities = p || {}; };
-  // The session names with a role, from the store's settings.json (LoopSettings.merge; these are its defaults).
-  let names = { director: 'LOOP', implement_prefix: 'IMPLEMENT-', default_priority: 'med' };
-  function setSettings(s) {
-    names = { director: s.sessions.director, implement_prefix: s.sessions.implement_prefix, default_priority: s.default_priority };
-    ROLE_TEXT.loop = names.director;
-    ROLE_TEXT.implement = names.implement_prefix.replace(/-$/, '');
-  }
-  // A session's priority: the stored one, else its status row's, else its name's HIGH-/MED-/LOW- prefix, else the
-  // default priority.
-  function priorityOf(agent) {
-    const n = String(agent.name || '');
-    const m = /^(HIGH|MED|LOW)-/i.exec(n);
-    return (priorities[n] && priorities[n].priority) || agent.priority || (m ? m[1].toLowerCase() : names.default_priority);
-  }
-  // The role: the director (LOOP), an implementer (the name's IMPLEMENT- prefix), else the priority. It sets the colour
-  // of the cluster's lit cells.
-  function roleOf(agent) {
-    const n = String(agent.name || '');
-    if (agent.loop || n === names.director) return 'loop';
-    return n.toLowerCase().startsWith(names.implement_prefix.toLowerCase()) ? 'implement' : priorityOf(agent);
-  }
-  // The role colours, used for the lit cells and wherever the app shows a session. Order: LOOP, IMPLEMENT, high, med, low.
-  const LIGHTS = { high: '#e0482f', implement: '#3f8fe0', med: '#f0a92a', low: '#5fb04a', loop: '#f3d36b' };
-  const ROLE_ORDER = ['loop', 'implement', 'high', 'med', 'low'];
-  const roleRank = (agent) => ROLE_ORDER.indexOf(roleOf(agent));
-  // What the app calls each role; setSettings names the director and implementers.
-  const ROLE_TEXT = { high: 'high priority', med: 'med priority', low: 'low priority', implement: 'IMPLEMENT', loop: 'LOOP' };
-  // blocked: capped, its bee sealed in. working (and running): bees flying. Anything else (stalled, stopped): quiet.
-  function moodOf(agent) {
-    if (agent.state === 'blocked') return 'blocked';
-    if (agent.state === 'working' && agent.running !== false) return 'working';
-    return 'quiet';
-  }
+  const MOODS = ['blocked', 'working', 'quiet'];
+  // A session's size by its role: the director is the queen; implementers and high priority large, med medium, low small.
+  const sizeOf = (role) => ({ loop: 'queen', implement: 'large', high: 'large', med: 'medium', low: 'small' }[role] || 'medium');
 
   const SHAPES = ['oval', 'bean', 'twin', 'tall', 'wide'];
   const CONTENTS = ['eggs', 'brood', 'pollen', 'nectar', 'wax', 'propolis'];
@@ -142,14 +102,8 @@
   const LABEL = 3.4;        // from a cluster's foot to its name's baseline
   const AIR = 16;           // open air between the comb's foot and the meadow, where the bees fly
   const SOIL = 4;           // ground drawn below the meadow's surface
-  const BADGER_ROOM = 11;   // blocks of sky (before the bird's scale) added at the left edge for GOD's hummingbird
-  // GOD: the session that profiles the agent setup (the owner, 2026-11-27), named badger, GOD or god-...; drawn as a
-  // hummingbird (the owner, Q-0002).
-  const isGod = (name) => /^(god|badger)\b/i.test(String(name || ''));
+  const BADGER_ROOM = 11;   // blocks of sky (before the bird's scale) added at the left edge for GOD's hummingbird (the owner, Q-0002)
   const OWL_ROOM = 9;       // blocks under the bough (before the web's scale) added to the comb's right for the triage owl's web
-  // The issue triage session (the owner, 2026-12-01): its name starts issue-triage or has the word owl; drawn as a spider
-  // on a web (the owner, Q-0002).
-  const isOwl = (name) => /^issue-triage|(^|[-_ ])owl([-_ ]|$)/i.test(String(name || ''));
 
   // The comb's cells are hexagons standing on a corner, R from centre to corner, in rows hanging from the bough: CW
   // from one cell to the next across, CH from one row down to the next, every other row half a cell over.
@@ -181,21 +135,19 @@
     return dx * dx + dy * dy <= r * r;
   }
 
-  // The flowers on the meadow are the tasks queued for the agents (opts.food = status.json usage.food:
-  // {total, per_session}, the ledger's tasks todo or doing): one each, up to FLOWERS_FULL, and none with nothing queued
-  // (or no figure). A flower is {x (its stem's block), stem (its height), for (the session it is queued for, or null),
-  // role}; one session's flowers stand together, in its role's colour.
+  // The flowers on the meadow are the tasks queued for the agents (the snapshot's tasks: {total, queued: [{for, role,
+  // count}]}): one each, up to FLOWERS_FULL, and none with nothing queued. A flower is {x (its stem's block), stem (its
+  // height), for (the session it is queued for, or null), role}; one session's flowers stand together, in its role's colour.
   const FLOWERS_FULL = 15;
-  function flowersOf(food, patch, roleFor) {
-    const n = Math.max(0, Math.min(FLOWERS_FULL, Math.round((food || {}).total || 0)));
+  function flowersOf(tasks, patch) {
+    const n = Math.max(0, Math.min(FLOWERS_FULL, Math.round((tasks || {}).total || 0)));
     if (!n) return [];
-    const owners = Object.entries(food.per_session || {}).sort(([a], [b]) => a.localeCompare(b))
-      .flatMap(([name, k]) => Array(Math.max(0, Math.round(k) || 0)).fill(name));
+    const owners = (tasks.queued || []).flatMap((q) => Array(Math.max(0, Math.round(q.count) || 0)).fill(q));
     const mid = (FLOWERS_FULL - 1) / 2;                         // the patch fills from its middle outwards
     const slots = [...Array(FLOWERS_FULL).keys()].sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid) || a - b).slice(0, n).sort((a, b) => a - b);
     return slots.map((s, k) => {
       const who = owners.length > n ? owners[Math.floor((k + 0.5) * owners.length / n)] : owners[k] || null;
-      return { x: Math.floor(patch.x0 + (s + 0.5) * patch.w / FLOWERS_FULL), stem: 1 + hash('stem', s) % 3, for: who, role: who ? roleFor(who) : null };
+      return { x: Math.floor(patch.x0 + (s + 0.5) * patch.w / FLOWERS_FULL), stem: 1 + hash('stem', s) % 3, for: who ? who.for : null, role: who ? who.role : null };
     });
   }
 
@@ -208,56 +160,35 @@
     });
   }
 
-  // agents (status.json agents[]) -> {width, height, roof, bough, foot, surface, gallery, comb, patch, flowers, clusters,
-  // paths}, in blocks, y down: the bough's top is at roof and its underside at bough, where the comb ({x0, y0, x1, y1})
-  // hangs down to foot; the meadow's surface is below it, with the flower patch ({cx, x0, w}) under the comb's
-  // middle. clusters[0] is LOOP (the queen; kind: 'queen') when it is in the status, in her chamber (home) in the middle
-  // of the comb; each other cluster (kind: 'home') has its agent, role, size, mood, design, x (its column), tier, home
-  // {cx, cy, w, h, x0, y0} (its cluster's box), cells (the cluster's cells), lights (the cells lit in its role's
-  // colour), store and honey (its honey cells and their box), climb (the polyline from under the bough down to the
-  // cluster), capped (capped: blocked), bees (its bees), trail (the polyline they fly, out to the meadow and back) and
-  // speed. Columns go right and left of the queen in turn, by priority, then blocked before working before quiet,
-  // then by name; neighbouring clusters hang at alternating depths. opts.messages: state/messages.json ({messages:
-  // [{at, from, to}], pairs: [{a, b, count, last}]}); agents named there but missing from the status are drawn as
-  // stalled clusters (ghost: true). opts.fit is accepted for the app and does not change the layout. opts.night
-  // ({woken: [names]}, while the usage hold is on): every cluster is asleep (cl.asleep) except a woken one whose session
-  // is working.
-  // A cluster's size is the session's tokens since the weekly reset (agent.week_tokens.total): its width runs from
-  // HOME_W[0] to HOME_W[1] with the square root of its share of the largest session's tokens, so its area follows
-  // the tokens and a small session stays visible. Without token figures it is NO_TOKENS_W wide. cl.tokens: its tokens.
-  // opts.gap: blocks of open meadow to the right of the comb (and of the web), where the app's tree stands (L.gap: {x0, x1, cx}).
-  // opts.maintainer (status.json usage.maintainer: {name, at, why, since, source}): the maintainer is no cluster, and
-  // its trails are not drawn; L.guard is its guard bee under the cluster of session `at` (under the queen's chamber
-  // when `at` is LOOP or not in the hive): {x, y, k (its scale), cluster (an index in clusters, or -1), agent (its status
-  // row, or {name}), at, why, since, source}.
-  // GOD (isGod) is no cluster either, and its trails are not drawn: the drawing gains BADGER_ROOM * k blocks at its left
-  // edge (L.pad) and L.badger is its hummingbird hovering there, beside the top of the comb: {x, y, k, agent (its
-  // status row)}.
-  // The triage owl (isOwl) likewise: the drawing gains OWL_ROOM * k blocks to the comb's right (L.opad), before the
-  // tree's gap, and L.owl is its web there, hanging from the bough's underside at (x, y): {x, y, k, agent}.
-  function layout(agents, opts = {}) {
-    const mt = opts.maintainer && opts.maintainer.name ? opts.maintainer : null;
-    const god = (agents || []).find((a) => a && isGod(a.name)) || null;
-    const owl = (agents || []).find((a) => a && isOwl(a.name)) || null;
-    const apart = (n) => (mt && n === mt.name) || isGod(n) || isOwl(n);         // drawn on their own, not as clusters
-    const all = (agents || []).filter((a) => a && a.name && !apart(a.name));
-    const woken = new Set((opts.night && opts.night.woken) || []);
-    const known = new Set(all.map((a) => a.name));
-    if (opts.messages && (mt || (opts.messages.pairs || []).some((pr) => apart(pr.a) || apart(pr.b)))) {
-      opts = { ...opts, messages: { ...opts.messages, pairs: (opts.messages.pairs || []).filter((pr) => !apart(pr.a) && !apart(pr.b)) } };
-    }
-    for (const pr of (opts.messages || {}).pairs || []) {
-      for (const n of [pr.a, pr.b]) {
-        if (n && !known.has(n)) { known.add(n); all.push({ name: n, state: 'stalled', running: false, ghost: true }); }
-      }
-    }
-    const list = all.map((agent) => {
-      const size = sizeOf(agent), mood = moodOf(agent), role = roleOf(agent);
-      return { name: agent.name, agent, size, role, mood, kind: role === 'loop' ? 'queen' : 'home', design: design(agent.name),
-        bees: mood === 'working' ? BEES[size] : 0, capped: mood === 'blocked',
-        asleep: !!opts.night && !(mood === 'working' && woken.has(agent.name)) };
-    }).sort((a, b) => SIZE_ORDER.indexOf(a.size) - SIZE_ORDER.indexOf(b.size)
-      || ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || MOOD_ORDER.indexOf(a.mood) - MOOD_ORDER.indexOf(b.mood) || a.name.localeCompare(b.name));
+  // snap (the app's snapshot, themes/README.md) -> {width, height, roof, bough, foot, surface, gallery, comb, patch,
+  // flowers, clusters, paths}, in blocks, y down: the bough's top is at roof and its underside at bough, where the comb
+  // ({x0, y0, x1, y1}) hangs down to foot; the meadow's surface is below it, with the flower patch ({cx, x0, w}) under
+  // the comb's middle. clusters[0] is the director (the queen; kind: 'queen') when it is in the snapshot, in her chamber
+  // (home) in the middle of the comb; each other cluster (kind: 'home') has its session (the snapshot's), role, light (its
+  // role's colour), size, mood, design, x (its column), tier, home {cx, cy, w, h, x0, y0} (its cluster's box), cells (the
+  // cluster's cells), lights (the cells lit in its role's colour), store and honey (its honey cells and their box), climb
+  // (the polyline from under the bough down to the cluster), capped (capped: blocked), bees (its bees), trail (the
+  // polyline they fly, out to the meadow and back) and speed. Columns go right and left of the queen in turn, in the
+  // snapshot's order; neighbouring clusters hang at alternating depths. cl.asleep: the session's (while the usage hold
+  // is on, null otherwise).
+  // A cluster's size is the session's tokens since the weekly reset: its width runs from HOME_W[0] to HOME_W[1] with the
+  // square root of its share of the largest session's tokens, so its area follows the tokens and a small session stays
+  // visible. Without token figures it is NO_TOKENS_W wide. cl.tokens: its tokens.
+  // opts.gap: blocks of open meadow to the right of the comb (and of the web), where the tree stands (L.gap: {x0, x1, cx}).
+  // snap.maintainer ({name, at}): L.guard is its guard bee under the cluster of session `at` (under the queen's chamber
+  // when `at` is the director or not in the hive): {x, y, k (its scale), cluster (an index in clusters, or -1), name, at}.
+  // snap.profiler (GOD): the drawing gains BADGER_ROOM * k blocks at its left edge (L.pad) and L.badger is its
+  // hummingbird hovering there, beside the top of the comb: {x, y, k, name}.
+  // snap.triage (the triage owl) likewise: the drawing gains OWL_ROOM * k blocks to the comb's right (L.opad), before the
+  // tree's gap, and L.owl is its web there, hanging from the bough's underside at (x, y): {x, y, k, name}.
+  function layout(snap, opts = {}) {
+    const S = snap || {}, colours = S.colours || {};
+    const mt = S.maintainer, god = S.profiler, owl = S.triage;
+    const list = (S.sessions || []).map((s) => {
+      const size = sizeOf(s.role);
+      return { name: s.name, session: s, size, role: s.role, light: colours[s.role], mood: s.mood, kind: s.role === 'loop' ? 'queen' : 'home',
+        design: design(s.name), bees: s.mood === 'working' ? BEES[size] : 0, capped: s.mood === 'blocked', asleep: s.asleep == null ? null : !!s.asleep };
+    });
     const homes = list.filter((h) => h.kind === 'home');
     const right = Math.ceil(homes.length / 2), left = homes.length - right;
     const gap = Math.max(0, Math.round(opts.gap || 0));
@@ -269,11 +200,10 @@
     const fx = pad + base / 2, bough = SKY, top0 = bough + HOME_TOP;
     const gallery = top0 + TIER + HOME_H + LABEL + 3;
     const foot = gallery + GALLERY + 2, surface = foot + AIR, height = surface + SOIL;
-    const tok = (cl) => Number(((cl.agent || {}).week_tokens || {}).total);
+    const tok = (cl) => (cl.session.tokens == null ? NaN : Number(cl.session.tokens));
     const most = Math.max(0, ...homes.map(tok).filter(Number.isFinite));
     const patch = { cx: fx, x0: fx - PATCH / 2, w: PATCH };
-    const by = new Map(list.map((h) => [h.name, h]));
-    const flowers = flowersOf(opts.food, patch, (n) => (by.has(n) ? by.get(n).role : roleOf({ name: n })));
+    const flowers = flowersOf(S.tasks, patch).map((fl) => ({ ...fl, colour: fl.role ? colours[fl.role] : null }));
     for (const cl of list.filter((h) => h.kind === 'queen')) {
       const [w, h] = COURT, y0 = top0 + (TIER + HOME_H - h) / 2;
       const home = { cx: fx, cy: y0 + h / 2, w, h, x0: fx - w / 2, y0 };
@@ -316,19 +246,17 @@
     const L = { width, height, roof: bough - BOUGH, bough, foot, surface, gallery, patch, flowers, clusters: list, pad, opad,
       comb: { x0: pad + 2, y0: bough, x1: pad + base - 2, y1: foot },
       gap: gap ? { x0: pad + base + opad, x1: pad + base + opad + gap, cx: pad + base + opad + gap / 2 } : null };
-    L.paths = pathsOf(L, opts.messages);
+    L.paths = pathsOf(L, S.messages);
     if (mt) {
       const n = list.findIndex((h) => h.kind === 'home' && h.name === mt.at);
       const cluster = n >= 0 ? n : list.findIndex((h) => h.kind === 'queen');
       const k = Math.max(1, width / 100);                  // it grows with the hive, so it reads on a phone (as the "!" does)
       const hm = cluster >= 0 ? list[cluster].home : { cx: fx, y0: top0 + TIER, h: 0 };
       // Under the cluster's name; in a hive so wide that the guard has outgrown that room, at the comb's foot.
-      L.guard = { x: hm.cx, y: Math.min(hm.y0 + hm.h + LABEL + 0.6 + 2.4 * k, foot - 0.5 - 0.9 * k), k, cluster,
-        agent: (agents || []).find((a) => a && a.name === mt.name) || { name: mt.name },
-        at: mt.at || null, why: mt.why || null, since: mt.since || null, source: mt.source || null };
+      L.guard = { x: hm.cx, y: Math.min(hm.y0 + hm.h + LABEL + 0.6 + 2.4 * k, foot - 0.5 - 0.9 * k), k, cluster, name: mt.name, at: mt.at || null };
     }
-    if (god) L.badger = { x: pad * 0.5, y: bough + 2 + 3 * bk, k: bk, agent: god };
-    if (owl) L.owl = { x: pad + base + opad / 2 - 0.5, y: bough, k: bk, agent: owl };
+    if (god) L.badger = { x: pad * 0.5, y: bough + 2 + 3 * bk, k: bk, name: god.name };
+    if (owl) L.owl = { x: pad + base + opad / 2 - 0.5, y: bough, k: bk, name: owl.name };
     return L;
   }
 
@@ -340,13 +268,12 @@
 
   // One path per pair that messaged, from a to b. Between two clusters: down from one cluster's foot to the gallery
   // below every cluster, along it, and up into the other's foot; so a trail never crosses a third cluster. Each pair
-  // keeps its own row in the gallery. With LOOP: up the session's own climb, along under the bough and down into the
-  // queen's chamber.
-  function pathsOf(L, messages) {
+  // keeps its own row in the gallery. With the director: up the session's own climb, along under the bough and down into
+  // the queen's chamber. pairs: the snapshot's messages ([{a, b, count}]).
+  function pathsOf(L, pairs) {
     const by = new Map(L.clusters.map((h) => [h.name, h]));
-    const msgs = (messages || {}).messages || [];
     const floor = (h) => h.home.y0 + h.home.h - 1.5;
-    return ((messages || {}).pairs || []).filter((pr) => by.has(pr.a) && by.has(pr.b) && pr.a !== pr.b && pr.count > 0).map((pr) => {
+    return (pairs || []).filter((pr) => by.has(pr.a) && by.has(pr.b) && pr.a !== pr.b && pr.count > 0).map((pr) => {
       const A = by.get(pr.a), B = by.get(pr.b);
       let trail;
       if (A.kind === 'queen' || B.kind === 'queen') {
@@ -361,11 +288,8 @@
         const xa = A.x + off(A.name), xb = B.x + off(B.name);
         trail = [{ x: xa, y: floor(A) }, { x: xa, y: gy }, { x: xb, y: gy }, { x: xb, y: floor(B) }];
       }
-      const between = msgs.filter((m) => (m.from === pr.a && m.to === pr.b) || (m.from === pr.b && m.to === pr.a));
-      return { a: pr.a, b: pr.b, count: pr.count, last: pr.last, w: pathWidth(pr.count), trail, toQueen: A.kind === 'queen' || B.kind === 'queen',
-        bees: Math.min(MAX_PATH_BEES, pr.count),
-        ab: between.filter((m) => m.from === pr.a).length, ba: between.filter((m) => m.from === pr.b).length,
-        msgs: [...between].sort((x, y) => String(y.at).localeCompare(String(x.at))) };   // newest first
+      return { a: pr.a, b: pr.b, count: pr.count, w: pathWidth(pr.count), trail, toQueen: A.kind === 'queen' || B.kind === 'queen',
+        bees: Math.min(MAX_PATH_BEES, pr.count) };
     }).filter(Boolean);
   }
 
@@ -494,7 +418,7 @@
     }
     s += cl.store.map((c) => `<circle cx="${f(c.x)}" cy="${f(c.y)}" r="0.74" fill="${t(C.honey)}"/>`           // a drop of honey in each
       + `<circle cx="${f(c.x - 0.26)}" cy="${f(c.y - 0.28)}" r="0.2" fill="${t(C.glint)}"/>`).join('');
-    s += `<path d="${hexes(cl.lights, R * 0.8)}" fill="${quiet ? C.off : LIGHTS[cl.role]}"/>`;
+    s += `<path d="${hexes(cl.lights, R * 0.8)}" fill="${quiet ? C.off : cl.light}"/>`;
     if (cl.capped) s += sealed(cl, BEE.walk, cl.cells.filter((c) => !cl.lights.includes(c)));
     return `<g class="cluster ${cl.mood}">${s}</g>`;
   }
@@ -515,7 +439,7 @@
   }
   // The flower fl on the meadow: a stem, a leaf and a head of four petals round its eye.
   function paintFlower(fl, surface, t) {
-    const y = surface - fl.stem, petal = t(fl.role ? LIGHTS[fl.role] : C.petal);
+    const y = surface - fl.stem, petal = t(fl.colour || C.petal);
     const rect = (x, yy, w, h, c) => `<rect x="${x}" y="${yy}" width="${w}" height="${h}" fill="${c}"/>`;
     return `<g class="flower"${fl.for ? ` data-for="${esc(fl.for)}"` : ''}>${rect(fl.x, y, 1, fl.stem, t(C.stem))}`
       + (fl.stem > 1 ? rect(fl.x + (hash('leaf', fl.x) % 2 ? 1 : -1), y + 1, 1, 1, t(C.stem)) : '')
@@ -550,19 +474,19 @@
   }
 
   // The hive's drawing without its <svg> wrapper: {body, hits, L, zz, alerts}, in blocks (y down, the meadow at
-  // L.surface). opts: {t (seconds, for the bees), mini (no names, no tap targets), messages, food, maintainer}.
-  // Bees are <g class="bee" data-c=<cluster index> | data-p=<path index> data-a=<bee>>, for the app to move; lit cells
+  // L.surface). opts: {t (seconds, for the bees), mini (no names, no tap targets)}.
+  // Bees are <g class="bee" data-c=<cluster index> | data-p=<path index> data-a=<bee>>, for theme.js to move; lit cells
   // glow as <circle class="glow" data-role=<role>>; a blocked cluster has <path class="caps"> and its bee, <g class="sealed">, faint under them.
   // hits holds the tap targets: data-k="cluster" (a group per cluster, data-i its index in layout().clusters; LOOP's holds the
   // flower patch too), data-k="honey" (the honey in a cluster: data-i its cluster index), data-k="path" (data-i its index
   // in layout().paths), and the guard's, the hummingbird's (data-k="badger") and the web's (data-k="owl").
   // opts.scene (for scene.js): no sky (the scene draws it), the meadow runs over opts.span [x0, x1], and the bough runs
   // on to x = opts.boughTo (the tree's trunk, or off the scene); on its own it ends at the drawing's right edge.
-  // opts.night (see layout): an asleep cluster's bees sit still on its cluster (data-still, the app leaves them), the
+  // While the usage hold is on (snap.sky.held): an asleep cluster's bees sit still on its cluster (data-still, left still), the
   // trails' bees stand still, and zz holds the z's rising from each asleep cluster (<g class="zz" data-c=<cluster index>>),
   // for the scene to draw over its night shade. alerts: a "!" (<g class="idlebang" data-c>) on each cluster idle with work.
-  function parts(agents, opts = {}) {
-    const L = layout(agents, opts);
+  function parts(snap, opts = {}) {
+    const L = layout(snap, opts), held = !!((snap || {}).sky || {}).held;
     const [sx0, sx1] = opts.span || [0, L.width];
     const px = new Map();
     for (let i = Math.floor(sx0); i < sx1; i++) {                  // the meadow's grass
@@ -588,7 +512,7 @@
       comb = `<path class="comb" d="${hexes(plain)}" fill="${C.comb}" stroke="${C.combLine}" stroke-width="0.16"/>`;
     }
     let bees = '', labels = '', hits = '', glow = '', honeys = '', zz = '', alerts = '';
-    const still = (cl) => (opts.night && cl.asleep !== false ? ' data-still="1"' : '');     // a trail's bees sleep too
+    const still = (cl) => (held && cl.asleep !== false ? ' data-still="1"' : '');     // a trail's bees sleep too
     L.paths.forEach((pa, n) => {
       const pts = pa.trail.map((q) => `${f(q.x)},${f(q.y)}`).join(' ');
       trails += `<polyline class="trail" points="${pts}" fill="none" stroke="${pa.toQueen ? C.royalWalk : C.walk}" stroke-width="${f(pa.w)}"`
@@ -597,7 +521,7 @@
       if (!opts.mini) hits += `<polyline data-k="path" data-i="${n}" points="${pts}" fill="none" stroke="#000" stroke-opacity="0" stroke-width="${f(Math.max(2.5, pa.w + 1))}"/>`;
     });
     L.clusters.forEach((cl, n) => {
-      const hm = cl.home, queen = cl.kind === 'queen', parked = !!opts.night && cl.asleep;
+      const hm = cl.home, queen = cl.kind === 'queen', parked = held && !!cl.asleep;
       groups += queen ? paintQueen(cl) : paintHome(cl);
       for (let k = 0; k < cl.bees; k++) {
         // Asleep, its bees sit on its cells; awake, the queen's court walks round her and a cluster's bees fly.
@@ -609,13 +533,13 @@
       if (cl.mood !== 'quiet') {
         cl.lights.forEach((l, j) => {
           glow += `<circle class="glow" data-role="${cl.role}" cx="${f(l.x)}" cy="${f(l.y)}" r="1.7"`
-            + ` fill="${LIGHTS[cl.role]}" style="animation-delay:${f(-((hash(cl.name, j) % 30) / 10))}s"/>`;
+            + ` fill="${cl.light}" style="animation-delay:${f(-((hash(cl.name, j) % 30) / 10))}s"/>`;
         });
       }
       if (opts.mini) return;
       let bangHit = '';
       // Idle with work (status.json idle_with_work: a task to do, neither working nor blocked): a "!" on its cluster's corner.
-      if ((cl.agent.idle_with_work || []).length) {
+      if (cl.session.idle) {
         const k = Math.max(1, L.width / 100);              // it grows with the hive, so it reads on a phone (as the sun does)
         const bx = hm.x0 + hm.w, by = hm.y0;
         alerts += `<g class="idlebang" data-c="${n}" pointer-events="none"><circle cx="${f(bx)}" cy="${f(by)}" r="${f(1.7 * k)}" fill="${C.alert}"`
@@ -662,7 +586,7 @@
     return { body, hits: opts.mini ? '' : `<g class="hits" fill="#000" fill-opacity="0">${hits}${honeys}</g>`, L, zz, alerts };
   }
 
-  // Three z's rising from an asleep cluster's cluster, each fading as it rises (style.css .zz).
+  // Three z's rising from an asleep cluster, each fading as it rises (theme.css .zz).
   function snores(cl, n) {
     const x = cl.home.cx + 1, y = cl.home.y0 + 1;
     const delay = -((hash('zz', cl.name) % 24) / 10);
@@ -672,26 +596,13 @@
         + ` style="animation-delay:${f(delay - 0.8 * j)}s">z</text>`).join('') + '</g>';
   }
 
-  // GOD's entries in index.json (items posted from GOD or from its session `name`): its latest profile (the newest
-  // content entry titled "...profile...", else its newest content entry), its open questions, and its other open
-  // content entries, newest first.
-  function godEntries(items, name) {
-    const from = (it) => { const n = (it.from && it.from.name) || it.from; return isGod(n) || (name && n === name); };
-    const mine = (items || []).filter(from).sort((a, b) => String(b.created || '').localeCompare(String(a.created || '')));
-    const content = mine.filter((it) => it.kind === 'review' && it.category !== 'pr');
-    const profile = content.find((it) => /profile/i.test(it.title || '')) || content[0] || null;
-    return { profile,
-      questions: mine.filter((it) => it.kind === 'question' && it.status === 'open'),
-      open: content.filter((it) => it !== profile && it.status === 'open') };
-  }
-
-  function svg(agents, opts = {}) {
-    const { body, hits, L, zz, alerts } = parts(agents, opts);
-    const counts = MOOD_ORDER.map((m) => `${L.clusters.filter((h) => h.mood === m).length} ${m}`).join(', ');
+  function svg(snap, opts = {}) {
+    const { body, hits, L, zz, alerts } = parts(snap, opts);
+    const counts = MOODS.map((m) => `${L.clusters.filter((h) => h.mood === m).length} ${m}`).join(', ');
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${L.width} ${L.height}" class="hive" role="img"`
       + ` aria-label="${L.clusters.length} agents: ${counts}">${body}${hits}${zz}${alerts}</svg>`;
   }
 
-  return { FLOWERS_FULL, pathWidth, beePose, hash, rng, sizeOf, setPriorities, setSettings, priorityOf, roleOf, roleRank, moodOf, design, inside, layout, beeAt, parts, svg, label, isGod, isOwl, godEntries,
-    BEES, SHAPES, CONTENTS, LIGHTS, ROLE_ORDER, ROLE_TEXT, SPEED, FLY, SCALE, COL };
+  return { FLOWERS_FULL, pathWidth, beePose, hash, rng, sizeOf, design, inside, layout, beeAt, parts, svg, label,
+    BEES, SHAPES, CONTENTS, SPEED, FLY, SCALE, COL };
 }));

@@ -779,6 +779,54 @@ def check_issues(browser, base, loop_bin, tmp, vp, label, shots, failures):
     ctx.close()
 
 
+def check_themes(browser, base, loop_bin, tmp, vp, label, shots, failures):
+    """The Hive tab's theme (settings.json `theme`, themes/README.md): the hive by default, its vocabulary naming the tab;
+    a theme that does not exist falls back to the hive with a notice. By day a session's info line says nothing of
+    sleep."""
+    (tmp / 'themes').mkdir()
+    repo = make_fixture(loop_bin, tmp / 'themes', None)
+    (repo / 'state').mkdir(exist_ok=True)
+    stp = repo / 'state' / 'status.json'
+    st = json.loads(stp.read_text()) if stp.exists() else {'generated': '2026-12-03T10:00:00+13:00', 'usage': {}}
+    row = lambda name, **x: {'name': name, 'job': name.lower()[:8], 'state': 'working', 'running': True, 'items': [],
+                             'updated': '2026-12-03T09:00:00+13:00', **x}
+    st['agents'] = [row('HIGH-a'), row('LOOP', loop=True)]
+    stp.write_text(json.dumps(st))
+    ctx = browser.new_context(viewport=vp, has_touch=label == 'phone')
+    ctx.add_init_script("try { localStorage.setItem('loop.token','test-token');localStorage.setItem('loop.repo','me/loop'); } catch (e) {}")
+    ctx.route('https://api.github.com/**', fake_github(repo))
+    page = ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(base + '#/tasks')
+    page.wait_for_selector('h2.permh')
+    tab = page.locator('.meta a[data-meta="hive"]').inner_text()
+    note = page.locator('h2.permh + p.who').inner_text()
+    check(page, tab == 'Hive' and note.endswith('the flowers on the Hive tab are the tasks queued or under way.'),
+          f'Themes: the hive by default, its words name the tab and the Tasks tab\'s flowers ({tab!r}, {note!r})', failures)
+    page.goto(base + '#/hive')
+    page.wait_for_selector('.gview .hive .hits [data-k="cluster"]')
+    check(page, page.locator('.themenotice').count() == 0 and page.locator('link.theme-css.theme-hive').count() == 1,
+          'Themes: the hive mounts with its stylesheet, no notice', failures)
+    names = page.evaluate("[...document.querySelectorAll('.gview .hive text')].map((t) => t.textContent)")
+    page.locator(f'.gview .hive .hits g[data-k="cluster"][data-i="{names.index("HIGH-a")}"] rect').last.dispatch_event('click')
+    page.wait_for_selector('.hinfo .hmood')
+    info = page.locator('.hinfo').inner_text()
+    check(page, 'high priority cluster' in info and page.locator('.hinfo .hsleep').count() == 0,
+          f'Themes: by day a session\'s info line has its role in the theme\'s words and no sleep line ({info[:120]!r})', failures)
+    # A theme that is not there: the hive, with a notice saying why.
+    (repo / 'settings.json').write_text(json.dumps({'theme': 'nosuch'}))
+    page.reload()
+    page.wait_for_selector('.gview .hive .hits [data-k="cluster"]')
+    notice = page.locator('.themenotice').inner_text() if page.locator('.themenotice').count() else ''
+    check(page, 'there is no theme "nosuch"' in notice and 'showing the hive' in notice,
+          f'Themes: an unknown theme falls back to the hive with a notice ({notice!r})', failures)
+    if shots:
+        page.screenshot(path=f'{shots}/{label}-theme-fallback.png')
+    check(page, not errors, f'Themes: no page errors {errors}', failures)
+    ctx.close()
+
+
 def check_priorities(browser, base, loop_bin, tmp, vp, label, shots, failures):
     """The Status tab: each session (not LOOP) has a high / med / low control showing its priority (the store's, else
     its name's prefix). A tap saves priority_requests/<stamp>.json, shows at once (the choice, "sent", the new order)
@@ -2818,6 +2866,7 @@ def run(loop_bin, graph, shots):
                 check_section_comments(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_issues(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_priorities(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
+                check_themes(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_receipts(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_new_ledger(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
 
