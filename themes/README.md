@@ -97,9 +97,12 @@ Plain data (JSON-safe), built by `sessions.js` `snapshot()`:
   tasks: {total, queued: [{for, role, count}]}, // tasks to do or under way; queued by session, by name
   sky: {night, lamp, held, sunset,              // night: held, or the weekly usage at sunset % or more; lamp: at
         weekly: {pct, stale} | null,            //   night, the guard overridden or a session woken; weekly: the
-        session: {pct} | null,                  //   weekly usage; session: the 5-hour usage; season: spring,
+        session: {pct, ahead} | null,           //   weekly usage; session: the 5-hour usage; season: spring,
         season, seasons},                       //   summer, autumn or winter (null with no weekly figure); seasons:
                                                 //   the % where summer, autumn and winter begin (settings.json)
+                                                // session.ahead: how many percentage points the 5-hour usage
+                                                //   runs ahead of the time gone in its window (negative behind;
+                                                //   null without a reset time)
   tree,                                         // growth.derive()'s state, for the growth kit
   branchNames,                                  // the owner asked for the branches' names
 }

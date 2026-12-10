@@ -27,8 +27,11 @@
     core: '#f7c948', edge: '#ee9a2e', ink: '#6b4a10' };
   // The 5-hour usage (the snapshot's sky.session) is a cloud over the sun: beside it at 0%, sliding in from the
   // scene's middle to cover it at 100%, its percentage written in it; by day the sky turns overcast towards OVERCAST
-  // as it fills (eased, (pct / 100)^2), darkest when the 5 hours are used up.
-  const CLOUD = { fill: '#ffffff', edge: '#9aa3ad', ink: '#3f4852', w: 3.2, h: 1.5 };
+  // as it fills (eased, (pct / 100)^2), darkest when the 5 hours are used up. The cloud greys by pace (the snapshot's
+  // sky.session.ahead: the usage's percentage points ahead of the time gone in the 5 hours): white when it keeps up,
+  // CLOUD.dark (its edge CLOUD.darkEdge) at CLOUD.ahead points ahead or more, its label then in CLOUD.darkInk.
+  const CLOUD = { fill: '#ffffff', edge: '#9aa3ad', ink: '#3f4852', w: 3.2, h: 1.5,
+    dark: '#7d8794', darkEdge: '#4e5661', darkInk: '#ffffff', ahead: 50 };
   const OVERCAST = '#8e96a3';
   const LAMP = { glass: '#fff1b8', base: '#8a8577', glow: '#ffd77a', reach: 34, drop: 6 };
   const HOME_MAX = 130;         // how far above the meadow the default view rises at most, to hold the sun's arc
@@ -117,27 +120,30 @@
     const w = CLOUD.w * reach, h = CLOUD.h * reach, dir = x > mid ? -1 : 1;
     return { x: x + dir * (1 - p) * (w / 2 + reach), y: y + 0.1 * reach, w, h, cover: p, s, font };
   }
+  // The cloud's shade for ahead (sessionAhead's points, or null): 0 (white) to 1 (CLOUD.dark).
+  const cloudShade = (ahead) => Math.max(0, Math.min(1, (ahead || 0) / CLOUD.ahead));
   function cloudSvg(session, at, op) {
     const { x, y, w, h, s, font } = cloudAt(session.pct, at.x, at.y, at.arc, at.mid);
+    const k = cloudShade(session.ahead);
     const puffs = [[-0.28, 0.05, 0.3], [0, -0.18, 0.38], [0.26, 0.02, 0.32], [-0.08, 0.16, 0.3], [0.12, 0.17, 0.28]]
       .map(([dx, dy, r]) => `<circle cx="${f(x + dx * w)}" cy="${f(y + dy * h)}" r="${f(r * h)}"/>`).join('');
     const text = `${Math.round(session.pct)}%`;
     return {
-      svg: `<g class="cloud"${op}><g fill="${CLOUD.edge}" transform="translate(0 ${f(0.12 * s)})">${puffs}</g>`
-        + `<g fill="${CLOUD.fill}">${puffs}</g>`
+      svg: `<g class="cloud"${op}><g fill="${mixHex(CLOUD.edge, CLOUD.darkEdge, k)}" transform="translate(0 ${f(0.12 * s)})">${puffs}</g>`
+        + `<g fill="${mixHex(CLOUD.fill, CLOUD.dark, k)}">${puffs}</g>`
         + `<text class="cloudlabel" x="${f(x)}" y="${f(y + 0.32 * font)}" font-size="${f(0.8 * font)}" font-weight="700"`
-        + ` text-anchor="middle" ${MONO} fill="${CLOUD.ink}">${text}</text></g>`,
+        + ` text-anchor="middle" ${MONO} fill="${k > 0.6 ? CLOUD.darkInk : CLOUD.ink}">${text}</text></g>`,
       box: { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 },
     };
   }
-  // The day sky's colour for the 5-hour usage pct: SKY, turning towards OVERCAST as it fills.
-  function daySky(pct) {
-    const k = Math.max(0, Math.min(1, (pct || 0) / 100)) ** 2;
-    const mix = (a, b) => Math.round(a + (b - a) * k).toString(16).padStart(2, '0');
+  // The colour k (0..1) of the way from #rrggbb a to b.
+  function mixHex(a, b, k) {
     const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
-    const [a, b] = [rgb(SKY), rgb(OVERCAST)];
-    return '#' + a.map((v, i) => mix(v, b[i])).join('');
+    const [x, y] = [rgb(a), rgb(b)];
+    return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join('');
   }
+  // The day sky's colour for the 5-hour usage pct: SKY, turning towards OVERCAST as it fills.
+  const daySky = (pct) => mixHex(SKY, OVERCAST, Math.max(0, Math.min(1, (pct || 0) / 100)) ** 2);
   // The lamp hanging in the night sky over the queen, LAMP.drop above the bough: a bulb on a cord, its warm glow, and a
   // hole in the night shade around it (a mask) so that part of the scene is lit.
   function lampSvg(L, skyTop) {
@@ -262,5 +268,5 @@
   // The moon: in the default view's top right, HOME_SKY - 5 above the bough.
   const moonAt = (L) => ({ x: L.width - 7, y: L.roof - HOME_SKY + 5 });
 
-  return { scene, birds, BIRD_ROOM, BIRD_EDGE, sunArc, sunAt, cloudAt, daySky, CLOUD, OVERCAST, SUN, NIGHT, SCALE, HOME_SKY, HOME_MAX, GAP, SMALL, BIRD_NEAR, BIRD_PER_DAY, BIRD_DAYS, BIRD_SMALL, BIRD_GROW };
+  return { scene, birds, BIRD_ROOM, BIRD_EDGE, sunArc, sunAt, cloudAt, cloudShade, daySky, CLOUD, OVERCAST, SUN, NIGHT, SCALE, HOME_SKY, HOME_MAX, GAP, SMALL, BIRD_NEAR, BIRD_PER_DAY, BIRD_DAYS, BIRD_SMALL, BIRD_GROW };
 }));

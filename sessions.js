@@ -89,6 +89,54 @@
     if (pct == null) return null;
     return SEASONS[bounds.filter((b) => pct >= b).length];
   }
+  // The 5-hour window, in ms.
+  const WINDOW_MS = 5 * 3600 * 1000;
+  const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  // The offset (ms) of time zone `zone` from UTC at the instant ms; 0 for no zone, null for one Intl does not know.
+  function zoneOffset(ms, zone) {
+    if (!zone) return 0;
+    try {
+      const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric',
+        month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(ms).map((x) => [x.type, +x.value]));
+      return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
+    } catch (e) {
+      return null;
+    }
+  }
+  // When a /usage limit resets (ms), from its `resets` text: "Dec 10 at 7:50pm (Pacific/Auckland)", "Nov 23, 1:19pm
+  // (Pacific/Auckland)" or "7:50pm (Pacific/Auckland)" (a time alone: its next occurrence after nowMs), in the zone named
+  // (UTC without one); the date's year is the one that puts it nearest nowMs. null when it cannot be read.
+  function resetAt(text, nowMs) {
+    const m = /^(?:([a-z]{3})[a-z]*\s+(\d{1,2})(?:,|\s+at)?\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*(?:\(([^)]+)\))?/i.exec(String(text || '').trim());
+    if (!m) return null;
+    const hour = (+m[3] % 12) + (m[5].toLowerCase() === 'pm' ? 12 : 0), min = +(m[4] || 0), zone = m[6] || null;
+    const at = (y, mo, d) => {
+      const wall = Date.UTC(y, mo, d, hour, min);
+      const o1 = zoneOffset(wall, zone);
+      if (o1 == null) return null;
+      return wall - zoneOffset(wall - o1, zone);
+    };
+    const now = new Date(nowMs + (zoneOffset(nowMs, zone) || 0));
+    if (m[1]) {
+      const mo = MONTHS.indexOf(m[1].toLowerCase());
+      if (mo < 0) return null;
+      const cands = [-1, 0, 1].map((dy) => at(now.getUTCFullYear() + dy, mo, +m[2])).filter((x) => x != null);
+      return cands.length ? cands.reduce((a, b) => (Math.abs(b - nowMs) < Math.abs(a - nowMs) ? b : a)) : null;
+    }
+    let t = at(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    if (t == null) return null;
+    while (t <= nowMs) t += 24 * 3600 * 1000;
+    return t;
+  }
+  // How far the 5-hour usage runs ahead of the window's time (percentage points): its pct less the share of the 5 hours
+  // gone by nowMs (100 * (1 - time to its reset / 5 h)). Negative when it is behind; null without a reset time.
+  function sessionAhead(limit, nowMs) {
+    if (!limit || limit.pct == null) return null;
+    const r = resetAt(limit.resets, nowMs);
+    if (r == null) return null;
+    const gone = Math.max(0, Math.min(1, 1 - (r - nowMs) / WINDOW_MS));
+    return limit.pct - 100 * gone;
+  }
   // A weekly figure is stale (drawn faded, "unknown") once over USAGE_STALE_S old.
   const USAGE_STALE_S = 2 * 3600;
   // The weekly usage for the sky: the usage guard's figure (state/usage.json: {pct, resets, at (s), held, override,
@@ -121,7 +169,7 @@
   // What the Hive tab's theme draws (themes/README.md has its full shape), from
   //   agents: status.json agents[]; messages: state/messages.json; food: status.json usage.food ({total, per_session});
   //   maintainer: status.json usage.maintainer; usage: state/usage.json with `stale` added; session: the 5-hour limit
-  //   ({pct}); tree: growth.derive(); branchNames: whether to name the branches.
+  //   ({pct, ahead}: ahead from sessionAhead); tree: growth.derive(); branchNames: whether to name the branches.
   // The maintainer, GOD and the triage owl are no session of the snapshot, and their messages are left out; a session
   // named in messages.json but missing from the status is a quiet session marked ghost. Sessions come in the app's
   // order: by role (LOOP, IMPLEMENT, high, med, low), then blocked, working, quiet, then by name.
@@ -162,7 +210,7 @@
       sky: { night: sky.night, lamp: sky.lamp, held: sky.held, sunset: SUN_PCT,
         season: u ? seasonOf(u.pct) : null, seasons: [...seasonBounds],
         weekly: u ? { pct: u.pct, stale: !!u.stale } : null,
-        session: session && session.pct != null ? { pct: session.pct } : null },
+        session: session && session.pct != null ? { pct: session.pct, ahead: session.ahead != null ? session.ahead : null } : null },
       tree: tree || null, branchNames: !!branchNames,
     };
   }
@@ -204,6 +252,6 @@
   const loginNotify = (login, last) => { const k = loginKey(login); return k != null && k !== last; };
 
   return { PRIORITIES, setPriorities, setSettings, priorityOf, roleOf, roleRank, moodOf, COLOURS, ROLE_ORDER, ROLE_TEXT,
-    MOOD_ORDER, isGod, isOwl, godEntries, SUN_PCT, skyOf, SEASONS, seasonOf, USAGE_STALE_S, weeklyUsage, pathMessages, snapshot,
+    MOOD_ORDER, isGod, isOwl, godEntries, SUN_PCT, skyOf, SEASONS, seasonOf, USAGE_STALE_S, weeklyUsage, WINDOW_MS, resetAt, sessionAhead, pathMessages, snapshot,
     loginOf, LOGIN_WHY, LOGIN_FIX, LOGIN_WARN_DAYS, loginSoon, loginStopped, loginHeadline, loginKey, loginNotify };
 }));

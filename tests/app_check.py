@@ -2813,13 +2813,33 @@ def run(loop_bin, graph, shots):
                 page.wait_for_selector('.ginfo .skyinfo')
                 info = page.locator('.ginfo').inner_text()
                 check(page, all(x in info for x in ('Weekly usage 26% · resets Nov 26 7am', '43%', 'resets Nov 23', 'Hold off', 'Guard on',
-                                                    'Woken by Urgent messages none')),
+                                                    'Woken by Urgent messages none', '5-hour pace keeping up with the time gone')),
                       f'Sky: {"tapping" if label == "phone" else "hovering"} the sun shows every usage figure {info!r}', failures)
                 if shots:
                     page.locator('.ginfo').screenshot(path=f'{shots}/{label}-sky-info.png')
                 page.locator('.gview .hits [data-k="sky"]').dispatch_event('click')     # pinned
                 page.keyboard.press('Escape')
                 check(page, page.locator('.ginfo .skyinfo').count() == 0, 'Sky: Escape closes the usage panel', failures)
+                # The cloud greys by pace: the fixture's 5-hour window reset long ago, so its 43% keeps up (a white
+                # cloud); with the reset 4 h away (1 h of 5 gone, 20%) the 43% runs 23 points ahead: a grey cloud.
+                cloud_fill = lambda: page.evaluate("""() => document.querySelector('.gview svg .cloud > g:nth-child(2)').getAttribute('fill')""")
+                white = cloud_fill()
+                stf = json.loads((repo / 'state/status.json').read_text())
+                ses = next(l for l in stf['usage']['limits'] if l['name'] == 'Session')
+                old_resets, r = ses['resets'], time.gmtime(time.time() + 4 * 3600)
+                ses['resets'] = f"{time.strftime('%b', r)} {r.tm_mday} at {(r.tm_hour % 12) or 12}:{r.tm_min:02d}{'pm' if r.tm_hour >= 12 else 'am'}"
+                (repo / 'state/status.json').write_text(json.dumps(stf))
+                sky_at(pct=26, held=False, override=False)
+                grey = cloud_fill()
+                page.locator('.gview .hits [data-k="sky"]').dispatch_event('click')
+                pace = page.locator('.ginfo .skyinfo').inner_text()
+                check(page, white == '#ffffff' and grey not in ('#ffffff', None) and '5-hour pace 23 points ahead of the time gone' in pace,
+                      f'Sky: the cloud greys when the 5-hour usage runs ahead of the time gone {white} {grey} {pace!r}', failures)
+                if shots:
+                    page.screenshot(path=f'{shots}/{label}-cloud-pace.png')
+                page.keyboard.press('Escape')
+                ses['resets'] = old_resets
+                (repo / 'state/status.json').write_text(json.dumps(stf))
                 # Over 95% with the guard overridden (`usage-guard off`: not held): night with a lamp, nobody asleep.
                 sky_at(pct=97, held=False, override=True)
                 lit = page.evaluate("""() => ({ night: !!document.querySelector('.gview svg.scene.night'), lamp: !!document.querySelector('.gview svg .lamp'),
