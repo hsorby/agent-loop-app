@@ -1,0 +1,19 @@
+/* The ant farm theme's view: the scene, its zoom buttons, and what moves in it (theme.js, scene.js). */
+.gwrap { position: relative; }
+.gview { height: min(68vh, 680px); overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: #f3f2ea; cursor: grab;
+  touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; }
+.gview svg { display: block; width: 100%; height: 100%; }
+.gview .hits [data-k] { cursor: pointer; }
+.gview .tree .hits .on { fill-opacity: .16; }
+.gview .farm .hits .on:not(polyline) { fill: #fff; fill-opacity: .14; }
+.gview .farm .hits polyline.on { stroke-opacity: .12; }
+.gzoom { position: absolute; right: 8px; top: 8px; display: flex; gap: 4px; }
+.gzoom button { background: rgba(255, 255, 255, .92); color: #111; border-color: #bbb; min-width: 34px; }
+/* The anthomes' lights glow. */
+.anthills .glow, .scene .glow { animation: aglow 2.6s ease-in-out infinite alternate; }
+@keyframes aglow { from { opacity: .45; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .anthills .glow, .scene .glow { animation: none; } }
+/* Night (the usage hold): z's rise from each asleep anthill and fade. */
+.scene .zz text { animation: azz 2.4s linear infinite; }
+@keyframes azz { 0% { opacity: 0; transform: translateY(0.6px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-1.6px); } }
+@media (prefers-reduced-motion: reduce) { .scene .zz text { animation: none; } }

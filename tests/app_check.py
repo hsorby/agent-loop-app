@@ -814,6 +814,35 @@ def check_themes(browser, base, loop_bin, tmp, vp, label, shots, failures):
     info = page.locator('.hinfo').inner_text()
     check(page, 'high priority cluster' in info and page.locator('.hinfo .hsleep').count() == 0,
           f'Themes: by day a session\'s info line has its role in the theme\'s words and no sleep line ({info[:120]!r})', failures)
+    # The ant farm: settings.json's "theme" is the only change. Its words name the tab, its farm mounts with its own
+    # stylesheet, and a tapped anthill's info line uses its words.
+    (repo / 'settings.json').write_text(json.dumps({'theme': 'antfarm'}))
+    page.goto(base + '#/tasks')
+    page.reload()
+    page.wait_for_selector('h2.permh')
+    tab = page.locator('.meta a[data-meta="hive"]').inner_text()
+    note = page.locator('h2.permh + p.who').inner_text()
+    check(page, tab == 'Farm' and note.endswith('the fruit pile on the Farm tab is the tasks queued or under way.'),
+          f'Themes: the ant farm\'s words name the tab and the Tasks tab\'s fruit pile ({tab!r}, {note!r})', failures)
+    page.goto(base + '#/hive')
+    page.wait_for_selector('.gview .farm .hits [data-k="hill"]')
+    check(page, page.locator('.themenotice').count() == 0 and page.locator('link.theme-css.theme-antfarm').count() == 1
+          and page.locator('link.theme-css.theme-hive').count() == 0 and page.locator('.gview .hive').count() == 0,
+          'Themes: the ant farm mounts with its stylesheet alone, no hive, no notice', failures)
+    names = page.evaluate("[...document.querySelectorAll('.gview .farm text')].map((t) => t.textContent)")
+    page.locator(f'.gview .farm .hits g[data-k="hill"][data-i="{names.index("HIGH-a")}"] rect').last.dispatch_event('click')
+    page.wait_for_selector('.hinfo .hmood')
+    info = page.locator('.hinfo').inner_text()
+    check(page, 'high priority anthome' in info, f'Themes: a tapped anthill\'s info line is in the farm\'s words ({info[:120]!r})', failures)
+    legend = page.locator('.hlegend').inner_text() if page.locator('.hlegend').count() else ''
+    check(page, 'Rock' in legend and 'Tunnels' in legend and 'Flowers' not in legend,
+          f'Themes: the legend is the farm\'s ({legend[:120]!r})', failures)
+    ants = page.evaluate("[...document.querySelectorAll('.gview .ant:not([data-still])')].map((a) => a.getAttribute('transform'))")
+    page.wait_for_timeout(400)
+    moved = page.evaluate("[...document.querySelectorAll('.gview .ant:not([data-still])')].map((a) => a.getAttribute('transform'))")
+    check(page, len(ants) > 0 and ants != moved, f'Themes: the farm\'s ants walk ({len(ants)} ants)', failures)
+    if shots:
+        page.screenshot(path=f'{shots}/{label}-theme-antfarm.png')
     # A theme that is not there: the hive, with a notice saying why.
     (repo / 'settings.json').write_text(json.dumps({'theme': 'nosuch'}))
     page.reload()
