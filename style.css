@@ -217,6 +217,8 @@ details.revisit { margin: 4px 0 0; }
 .status-card h3 .n { color: var(--muted); font-weight: 400; }
 .ulimit { margin: 8px 0; }
 .urow { display: flex; gap: 6px; }
+.status-card.usage.stale .ulimit, .status-card.usage.stale .utips { opacity: .5; }
+.ustale { color: var(--wait); font-weight: 600; font-size: 14px; margin: 4px 0; overflow-wrap: anywhere; }
 .ubar { height: 10px; border-radius: 999px; background: var(--soft); overflow: hidden; margin: 4px 0; }
 .ufill { height: 100%; border-radius: 999px; }
 .ufill.lo { background: var(--ok); } .ufill.mid { background: var(--wait); } .ufill.hi { background: var(--bad); }

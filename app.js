@@ -1469,14 +1469,18 @@
       index.items.length ? null : refreshIndex()]);
     lastStatus = st;
     const titles = new Map(index.items.map((x) => [x.id, x.title]));
+    // The usage figures (status.json usage: limits, tips, at) and how old they are. stale: the last try to read them
+    // failed, and why (e.g. the login expired): the figures shown are the older ones, dimmed.
     const u = st.usage || {};
-    const usage = el('section', { class: 'status-card' }, el('h3', {}, 'Claude usage'),
+    const stale = u.stale ? (typeof u.stale === 'string' ? u.stale : 'no reason given') : null;
+    const usage = el('section', { class: `status-card usage${stale ? ' stale' : ''}` }, el('h3', {}, 'Claude usage'),
+      stale ? el('div', { class: 'ustale' }, `Not updated: the last reading failed. ${stale}`) : null,
       ...(u.limits || []).map((l) => el('div', { class: 'ulimit' },
         el('div', { class: 'urow' }, el('b', {}, l.name), el('span', { class: 'grow' }), el('span', {}, `${l.pct}%`)),
         bar(l.pct), el('div', { class: 'who' }, `resets ${l.resets}`))),
       (u.tips || []).length ? el('details', { class: 'utips' }, el('summary', {}, 'What uses it'),
         el('ul', {}, u.tips.map((t) => el('li', {}, el('b', {}, `${t.pct}% `), t.text, el('span', { class: 'who' }, ` · ${t.period}`))))) : null,
-      el('div', { class: 'who' }, `measured ${u.at ? age(u.at) + ' ago' : 'never'}`));
+      el('div', { class: 'who uread' }, u.at ? `read ${age(u.at)} ago` : 'never read'));
     const groups = { blocked: [], working: [], stalled: [] };
     (st.agents || []).forEach((r) => (groups[r.state] || groups.stalled).push(r));
     Object.values(groups).forEach((g) => g.sort((a, b) => Sess.roleRank(a) - Sess.roleRank(b)));   // LOOP, IMPLEMENT, high, med, low
