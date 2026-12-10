@@ -32,6 +32,7 @@
    {"term": "Spider", "text": "the issue triage agent, on its web under the bough: GitHub issues to triage and those needing your review", "if": "triage"},
    {"term": "Birds", "text": "deadlines: nearer and bigger as they come due; a passed one is a crow in the tree"},
    {"term": "Sun", "text": "weekly usage, rising at 0% on the left and setting at {sunset}% on the right"},
+   {"term": "Seasons", "text": "weekly usage too, in the meadow and the leaves: spring to {spring_end}%, summer to {summer_end}%, autumn to {autumn_end}%, then winter"},
    {"term": "Night", "text": "usage held until the reset: z's asleep; an urgent message wakes its agent", "if": "held"},
    {"term": "Night", "text": "over {sunset}% of the weekly usage", "if": "night_unheld"},
    {"term": "Lamp", "text": "the guard is overridden or an Urgent message went out", "if": "lamp"}

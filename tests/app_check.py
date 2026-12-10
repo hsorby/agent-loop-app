@@ -2907,6 +2907,12 @@ def run(loop_bin, graph, shots):
                 check(page, page.locator('.gview svg .sunlabel').text_content() == '57%' and lab.startswith('Weekly usage 57%')
                       and 'Guard not installed' in lab and 'Hold' not in lab,
                       f'Sky: with no usage guard, the sun is the Status tab\'s weekly figure {lab!r}', failures)
+                # 57% is autumn: the panel says so, the meadow has fallen leaves, and the legend gives the seasons' bounds.
+                autumn = page.evaluate("""() => !!document.querySelector('.gview svg [fill="#d2803a"]')""")
+                legend = page.locator('.hlegend').inner_text()
+                check(page, 'Season autumn (50–75% of the weekly limit)' in lab and autumn
+                      and 'Seasons weekly usage too, in the meadow and the leaves: spring to 25%, summer to 50%, autumn to 75%, then winter' in legend,
+                      f'Seasons: 57% is autumn, on the meadow, in the panel and the legend {autumn} {legend[-160:]!r}', failures)
                 if shots:
                     page.screenshot(path=f'{shots}/{label}-sun-noguard.png')
                 page.keyboard.press('Escape')

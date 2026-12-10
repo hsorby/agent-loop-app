@@ -33,7 +33,7 @@ This repository holds code only. The items, figures and answers are in the priva
 |---|---|
 | `render.js` | Block templates (`text`, `figure`, `file`, `provenance`, `quiz`, `checklist`) |
 | `app.js` | GitHub client, board, item view, answer and detail boxes |
-| `settings.js` | The store's `settings.json` (owner, repos, session names, the theme), with defaults |
+| `settings.js` | The store's `settings.json` (owner, repos, session names, the theme and its seasons), with defaults |
 | `sessions.js` | Each session's role, priority and mood, the sky the usage makes, and the snapshot a theme draws |
 | `growth.js` | The owner's growth tree: grown from the Mine entries, and its drawing kit |
 | `themeload.js` | Loads the Hive tab's theme (`themes/<name>/`), falling back to the hive |

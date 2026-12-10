@@ -454,6 +454,9 @@
   const f = (n) => (Math.round(n * 100) / 100).toString();
   // Colours (the owner, C-0006): brown wood, muted green leaves, each animal its own muted ink and fill.
   const WOOD = '#6e4b2e', GROUND = '#4f3a26', LEAF_INK = '#5d7748', LEAF_FILL = '#cbd9b4';
+  // The leaves' [ink, fill] in each season of the weekly usage (opts.season; summer's are the leaves' own colours):
+  // spring blossom, summer green, autumn orange, winter bare twigs under snow.
+  const SEASON_LEAF = { spring: ['#b0607a', '#f6d3de'], summer: [LEAF_INK, LEAF_FILL], autumn: ['#9a4a1c', '#e9a25a'], winter: ['#7d7468', '#f4f6f8'] };
   const INK = '#3b2a1c', PAPER0 = '#fff', SCALE = '#b8b8b8';
   // Leaves: a diamond outline of cells, 3 wide (5 at a 1.6x multiplier or more).
   const LEAF = [[' # ', '#o#', ' # '], ['  #  ', ' #o# ', '#ooo#', ' #o# ', '  #  ']];
@@ -507,6 +510,7 @@
   // The tree's drawing without its <svg> wrapper: {body, hits, x0, y0, w, h} (hits: its tap targets), in tree units with y down (the ground at
   // y = 0, the tree above it at negative y). opts.scene (for scene.js): no background and no ground, labels haloed
   // in opts.paper, and the height scale at x = opts.scaleX (true tree units) with its labels to its right.
+  // opts.season (spring, summer, autumn or winter; summer when left out): the leaves' colours (SEASON_LEAF).
   // A young tree (state.scale < 1) is drawn at full size and scaled down as a whole: x0, y0, w, h and the hits
   // are in true tree units, and the height scale is labelled in true metres. With nothing grown nothing is drawn but
   // the scale, in the first paper's frame.
@@ -524,6 +528,7 @@
     const L = layout(state);
     const PAPER = opts.paper || PAPER0;
     const hour = opts.hour != null ? opts.hour : hourOf(Date.now());
+    const [leafInkC, leafFill] = SEASON_LEAF[opts.season] || SEASON_LEAF.summer;
     const cell = (x, y) => `${Math.floor(x / CELL)},${Math.floor(y / CELL)}`;
     const wood = new Set();
     const hits = [];
@@ -631,7 +636,7 @@
     const x0 = i0 * CELL, y0 = -j1 * CELL, w = (i1 - i0) * CELL, h = (j1 - jg) * CELL;
     const inner = (opts.scene ? '' : `<rect x="${f(x0)}" y="${f(y0)}" width="${f(w)}" height="${f(h)}" fill="${PAPER}"/>`)
       + `<g class="scale">${runs(rule, SCALE)}${scaleText}</g>`
-      + runs(ground, GROUND) + runs(wood, WOOD) + runs(leafPaper, LEAF_FILL) + runs(leafInk, LEAF_INK)
+      + runs(ground, GROUND) + runs(wood, WOOD) + runs(leafPaper, leafFill) + runs(leafInk, leafInkC)
       + critters + over + labels;
     const wrap = (s) => (k === 1 ? s : `<g transform="scale(${k})">${s}</g>`);
     const hitG = opts.mini ? '' : `<g class="hits" fill="#000" fill-opacity="0">${wrap(hits.join(''))}</g>`;
@@ -645,7 +650,7 @@
   }
 
   return { hash, rng, dayOf, addDays, hourOf, topicPath, topicStats, multOf, trunkHeight, stageOf, STAGES, ANIMALS,
-    GULL, BIRD_INK, GULL_FILL, SAD_R, sadR, treeScale,
+    GULL, BIRD_INK, GULL_FILL, SEASON_LEAF, SAD_R, sadR, treeScale,
     STREAK_STEP, MAX_MULT, OAK_N, GROUND_M, spreadOf, SEG, SEG_HALF, STUB, TRUNK_BASE, TRUNK_K, SEEDLING, SAPLING, MIN_FRAME, FIRST_HEIGHT, YOUNG_P, youngScale, BEND, LEAN, WIDTH_K, DEFAULT_SEED, CELL,
     derive, layout, walk, parts, svg };
 }));

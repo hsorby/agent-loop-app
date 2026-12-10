@@ -26,6 +26,7 @@ test('a full settings.json is used as it is; the collab viewer sits next to the 
     sessions: { director: 'BOSS', merger: 'merger', maintenance: 'fixer', implement_prefix: 'BUILD-' },
     default_priority: 'low',
     theme: 'antfarm',
+    seasons: [10, 60, 95],
   };
   assert.deepEqual(S.merge(full), full);
   assert.equal(S.collabViewer(S.merge(full)), 'https://ada.github.io/app/collab.html');   // with or without the slash
@@ -62,4 +63,22 @@ test('the theme is the hive unless settings.json names another', () => {
   assert.equal(S.merge(null).theme, 'hive');
   assert.equal(S.merge({ theme: 'antfarm' }).theme, 'antfarm');
   assert.equal(S.merge({ theme: '' }).theme, 'hive');
+});
+
+test('the seasons: three increasing percentages between 0 and 100, else 25, 50, 75; the snapshot\'s season follows them', () => {
+  assert.deepEqual(S.merge(null).seasons, [25, 50, 75]);
+  assert.deepEqual(S.merge({ seasons: [10, 60, 95] }).seasons, [10, 60, 95]);
+  for (const bad of [[50, 25, 75], [25, 50], [25, 50, 75, 90], [0, 50, 75], [25, 50, 100], ['25', 50, 75], 'spring', { a: 1 }])
+    assert.deepEqual(S.merge({ seasons: bad }).seasons, [25, 50, 75], JSON.stringify(bad));
+  try {
+    H.setSettings(S.merge({ seasons: [10, 60, 95] }));
+    assert.equal(H.snapshot({ agents: [], usage: { pct: 40 } }).sky.season, 'summer');
+    assert.deepEqual(H.snapshot({ agents: [], usage: { pct: 40 } }).sky.seasons, [10, 60, 95]);
+    assert.equal(H.seasonOf(70), 'autumn');
+  } finally {
+    H.setSettings(S.merge(null));
+  }
+  assert.equal(H.seasonOf(70), 'autumn');
+  assert.equal(H.seasonOf(40), 'summer');
+  assert.equal(H.seasonOf(20), 'spring');
 });

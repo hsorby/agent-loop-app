@@ -2539,6 +2539,13 @@
       : 'Nothing queued: give them something to do',
     el('div', { class: 'who' }, `${word('tasks')} `, el('a', { href: '#/tasks' }, 'The task list')));
   const resetsText = (r) => String(r || '').replace(/\s*\(.*\)$/, '').replace(',', '');
+  // A season of the weekly usage with its range: "autumn (50-75% of the weekly limit)".
+  function seasonText(season) {
+    const b = [0, ...settings.seasons, 100], i = Sess.SEASONS.indexOf(season);
+    return `${season} (${b[i]}–${b[i + 1]}% of the weekly limit)`;
+  }
+  // The legend's season bounds: {spring_end, summer_end, autumn_end}.
+  const seasonVars = () => ({ spring_end: settings.seasons[0], summer_end: settings.seasons[1], autumn_end: settings.seasons[2] });
   // The sun's (by night the moon's or the lamp's) panel: every usage figure the loop has.
   function skyInfo() {
     const u = skyUsage, sk = Sess.skyOf(u);
@@ -2551,6 +2558,7 @@
         u.stale ? `Weekly usage unknown (last ${Math.round(u.pct)}%, ${age(new Date(u.at * 1000).toISOString())} ago)` : `Weekly usage ${Math.round(u.pct)}%`,
         u.resets ? ` · resets ${resetsText(u.resets)}` : ''),
       limits.length ? el('div', { class: 'slimits' }, limits.map((l) => row(l.name, `${l.pct}%${l.resets ? ` · resets ${resetsText(l.resets)}` : ''}`, 'session'))) : null,
+      row('Season', seasonText(Sess.seasonOf(u.pct))),
       noGuard ? row('Guard', 'not installed: nothing is held at the limit') : [
         row('Hold', u.held ? 'on: messages, answers and papers wait for the reset (Urgent ones still go)' : `off (it starts at ${Sess.SUN_PCT}%)`),
         row('Guard', u.override ? 'overridden (usage-guard off): sessions run past the limit' : 'on'),
@@ -2638,7 +2646,7 @@
       h.info.classList.add('on');
       return true;
     },
-    growth: Object.freeze({ parts: G.parts, layout: G.layout, treeScale: G.treeScale, rng: G.rng, GULL: G.GULL, BIRD_INK: G.BIRD_INK, GULL_FILL: G.GULL_FILL }),
+    growth: Object.freeze({ parts: G.parts, layout: G.layout, treeScale: G.treeScale, rng: G.rng, GULL: G.GULL, BIRD_INK: G.BIRD_INK, GULL_FILL: G.GULL_FILL, SEASON_LEAF: G.SEASON_LEAF }),
     store: Object.freeze({
       get: (key) => safeGet(`loop.theme.${look.name}.${key}`),
       set: (key, value) => safeSet(`loop.theme.${look.name}.${key}`, value),
@@ -2696,7 +2704,7 @@
       night_unheld: sky.night && !sky.held, lamp: sky.lamp };
     const legend = el('div', { class: 'hlegend' }, ThemeLoad.legendOf(look.vocab, flags).map((e) => el('span', {}, el('b', {}, e.term),
       ...(e.roles ? [' ', ...Sess.ROLE_ORDER.filter((r) => r !== 'loop').map((r) =>
-        el('span', { class: 'hlight' }, el('i', { style: `background:${Sess.COLOURS[r]}` }), Sess.ROLE_TEXT[r]))] : [` ${ThemeLoad.fill(e.text, { director: Sess.ROLE_TEXT.loop, sunset: Sess.SUN_PCT })}`]))));
+        el('span', { class: 'hlight' }, el('i', { style: `background:${Sess.COLOURS[r]}` }), Sess.ROLE_TEXT[r]))] : [` ${ThemeLoad.fill(e.text, { director: Sess.ROLE_TEXT.loop, sunset: Sess.SUN_PCT, ...seasonVars() })}`]))));
     const log = el('ol', { class: 'glog' }, state.events.slice(0, 40).map(growthEvent));
     const more = state.events.length > 40 ? el('button', { class: 'link', onclick: () => {
       log.replaceChildren(...state.events.map(growthEvent)); more.remove();

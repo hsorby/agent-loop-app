@@ -259,6 +259,18 @@ test('colours: brown wood, green leaves, each animal in its own muted colours', 
   }
 });
 
+test('the leaves take the season\'s colours (opts.season); summer\'s are their own green, and the default', () => {
+  const s = G.derive([read('a', '2026-12-01', { ...inZ('physiology'), deadline: '2026-12-02' })], {}, {}, NOW);
+  assert.equal(s.leaves.length, 1);
+  assert.deepEqual(G.SEASON_LEAF.summer, ['#5d7748', '#cbd9b4']);
+  for (const season of ['spring', 'summer', 'autumn', 'winter']) {
+    const svg = G.svg(s, { hour: 0, season }), [ink, fill] = G.SEASON_LEAF[season];
+    assert.ok(svg.includes(`fill="${ink}"`) && svg.includes(`fill="${fill}"`), season);
+    for (const other of Object.keys(G.SEASON_LEAF).filter((o) => o !== season)) assert.ok(!svg.includes(`fill="${G.SEASON_LEAF[other][1]}"`), `${season}: not ${other}`);
+  }
+  assert.equal(G.svg(s, { hour: 0 }), G.svg(s, { hour: 0, season: 'summer' }));
+});
+
 test('the seedling starts small: SEEDLING tall, rising in a line to the sapling height, which is unchanged', () => {
   assert.equal(G.trunkHeight(0), G.SEEDLING);
   assert.ok(G.SEEDLING < G.TRUNK_BASE);

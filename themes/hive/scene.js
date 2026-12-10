@@ -161,6 +161,7 @@
   // the sun by day; at night a sky with stars and a moon, the tree and the hive in shade, and, while held, z's from every
   // asleep cluster (hive.js) drawn over the shade (an overridden guard holds nothing, so its sessions stay awake).
   // The sun, the moon and the lamp are a tap target data-k="sky" (the app shows the usage).
+  // snap.sky.season (the weekly usage's season): the tree's leaves, the bough's leaves and the meadow in its colours.
   // -> {svg, L (the hive's layout), arc (the sun's, sunArc), box (the whole scene), home (the default view: the hive, the meadow and the trunk's foot),
   //     tree (the tree, over the scene's width, and the ground it stands on; a small tree's own frame)}; each box is
   //     {x0, y0, x1, y1} in blocks. A small tree (a young one, drawn smaller) has a marker above its foot in the
@@ -175,7 +176,7 @@
     const tall = SCALE * (state.height || 0);
     const small = tall < SMALL;
     // A grown tree's height scale stands at the scene's left edge; a small tree's beside it, to be seen with it up close.
-    const T = G.parts(state, { scene: true, paper: SKY, branchNames: snap.branchNames, hour: opts.hour,
+    const T = G.parts(state, { scene: true, paper: SKY, branchNames: snap.branchNames, hour: opts.hour, season: sk.season,
       scaleX: small ? null : (1 - fx) / SCALE });
     const tx0 = fx + SCALE * T.x0, tx1 = fx + SCALE * (T.x0 + T.w), ty0 = L.surface + SCALE * T.y0;
     const arc = sunArc(L, tall, sk.sunset);
@@ -197,7 +198,7 @@
     const bw = box.x1 - box.x0, span = [box.x0 - bw, box.x1 + bw];
     // The bough is the tree's branch once the tree is taller than it hangs; a shorter tree stands under a bough that
     // reaches in from beyond the scene's right edge.
-    const hive = H.parts(snap, { ...lopts, scene: true, span, boughTo: tall > L.surface - L.roof ? fx : span[1] });
+    const hive = H.parts(snap, { ...lopts, scene: true, span, leaves: G.SEASON_LEAF[sk.season], boughTo: tall > L.surface - L.roof ? fx : span[1] });
     // The default view: the hive, the meadow, the trunk's foot and at least HOME_SKY of sky over the bough, up to the
     // sun's arc (at most HOME_MAX above the meadow: over a taller tree the sun's peak is above it, like the crown, and
     // seen by zooming out).

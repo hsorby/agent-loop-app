@@ -16,10 +16,13 @@
   const setPriorities = (p) => { priorities = p || {}; };
   // The session names with a role, from the store's settings.json (LoopSettings.merge; these are its defaults).
   let names = { director: 'LOOP', implement_prefix: 'IMPLEMENT-', default_priority: 'med' };
+  // The weekly usage % where summer, autumn and winter begin (settings.json seasons).
+  let seasonBounds = [25, 50, 75];
   // What the app calls each role; setSettings names the director and implementers.
   const ROLE_TEXT = { high: 'high priority', med: 'med priority', low: 'low priority', implement: 'IMPLEMENT', loop: 'LOOP' };
   function setSettings(s) {
     names = { director: s.sessions.director, implement_prefix: s.sessions.implement_prefix, default_priority: s.default_priority };
+    seasonBounds = [...s.seasons];
     ROLE_TEXT.loop = names.director;
     ROLE_TEXT.implement = names.implement_prefix.replace(/-$/, '');
   }
@@ -78,6 +81,13 @@
     const u = usage || {}, woken = u.woken || [];
     const night = !!u.held || (u.pct != null && u.pct >= SUN_PCT);
     return { night, lamp: night && (!!u.override || woken.length > 0), held: !!u.held, woken };
+  }
+  // The seasons of the weekly usage: spring up to the first bound, then summer, autumn and, from the last, winter.
+  const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+  // The season for the weekly usage pct (bounds: settings.json seasons), or null when there is no figure.
+  function seasonOf(pct, bounds = seasonBounds) {
+    if (pct == null) return null;
+    return SEASONS[bounds.filter((b) => pct >= b).length];
   }
   // A weekly figure is stale (drawn faded, "unknown") once over USAGE_STALE_S old.
   const USAGE_STALE_S = 2 * 3600;
@@ -150,6 +160,7 @@
       messages: pairs.filter((pr) => pr.a !== pr.b && pr.count > 0).map((pr) => ({ a: pr.a, b: pr.b, count: pr.count })),
       tasks: { total: Math.max(0, Math.round((food || {}).total || 0)), queued },
       sky: { night: sky.night, lamp: sky.lamp, held: sky.held, sunset: SUN_PCT,
+        season: u ? seasonOf(u.pct) : null, seasons: [...seasonBounds],
         weekly: u ? { pct: u.pct, stale: !!u.stale } : null,
         session: session && session.pct != null ? { pct: session.pct } : null },
       tree: tree || null, branchNames: !!branchNames,
@@ -193,6 +204,6 @@
   const loginNotify = (login, last) => { const k = loginKey(login); return k != null && k !== last; };
 
   return { PRIORITIES, setPriorities, setSettings, priorityOf, roleOf, roleRank, moodOf, COLOURS, ROLE_ORDER, ROLE_TEXT,
-    MOOD_ORDER, isGod, isOwl, godEntries, SUN_PCT, skyOf, USAGE_STALE_S, weeklyUsage, pathMessages, snapshot,
+    MOOD_ORDER, isGod, isOwl, godEntries, SUN_PCT, skyOf, SEASONS, seasonOf, USAGE_STALE_S, weeklyUsage, pathMessages, snapshot,
     loginOf, LOGIN_WHY, LOGIN_FIX, LOGIN_WARN_DAYS, loginSoon, loginStopped, loginHeadline, loginKey, loginNotify };
 }));
