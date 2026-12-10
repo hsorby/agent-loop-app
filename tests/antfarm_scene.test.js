@@ -343,3 +343,17 @@ test('a "!" over the anthill of a session idle with work, also over the night sh
   const dark = S.scene(young(), agents, { usage: { pct: 95, held: true } });
   assert.ok(dark.svg.indexOf('nightshade') < dark.svg.indexOf('idlebang'), 'drawn over the night shade');
 });
+
+test('the cloud greys by pace: white while the 5-hour usage keeps up with the time gone, CLOUD.dark at CLOUD.ahead points ahead', () => {
+  const cloud = (ahead) => {
+    const svg = S.scene(young(), AGENTS, { usage: { pct: 30 }, session: { pct: 60, ahead } }).svg;
+    const m = /<g class="cloud"><g fill="(#[0-9a-f]{6})"[^>]*>.*?<\/g><g fill="(#[0-9a-f]{6})">.*?<\/g><text class="cloudlabel"[^>]* fill="(#[0-9a-f]{6})">60%<\/text>/.exec(svg);
+    return m && { edge: m[1], fill: m[2], ink: m[3] };
+  };
+  const white = { edge: S.CLOUD.edge, fill: S.CLOUD.fill, ink: S.CLOUD.ink };
+  for (const ahead of [null, -20, 0]) assert.deepEqual(cloud(ahead), white, `${ahead}: white`);
+  const half = cloud(S.CLOUD.ahead / 2), lum = (c) => [1, 3, 5].reduce((s, i) => s + parseInt(c.slice(i, i + 2), 16), 0);
+  assert.ok(lum(half.fill) < lum(S.CLOUD.fill) && lum(half.fill) > lum(S.CLOUD.dark) && half.ink === S.CLOUD.ink, `half way: grey ${half.fill}`);
+  for (const ahead of [S.CLOUD.ahead, 80]) assert.deepEqual(cloud(ahead), { edge: S.CLOUD.darkEdge, fill: S.CLOUD.dark, ink: S.CLOUD.darkInk }, `${ahead}: dark`);
+  assert.deepEqual([null, 0, 25, 50, 100].map(S.cloudShade), [0, 0, 0.5, 1, 1]);
+});

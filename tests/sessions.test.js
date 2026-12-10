@@ -82,6 +82,34 @@ test('weeklyUsage: the guard\'s figure first, else the /usage reading\'s weekly 
   assert.equal(S.weeklyUsage(null, null, now), null);
 });
 
+test('resetAt: a /usage reset time in its zone, a time alone the next one, the year nearest now; null when unreadable', () => {
+  const now = Date.parse('2026-12-10T18:00:00+13:00');                // Pacific/Auckland is on daylight time, +13
+  const at = (s, n = now) => S.resetAt(s, n);
+  assert.equal(at('Dec 10 at 7:50pm (Pacific/Auckland)'), Date.parse('2026-12-10T19:50:00+13:00'));
+  assert.equal(at('Nov 23, 1:19pm (Pacific/Auckland)'), Date.parse('2026-11-23T13:19:00+13:00'));
+  assert.equal(at('Jan 2 at 9am (Pacific/Auckland)'), Date.parse('2027-01-02T09:00:00+13:00'), 'next year, nearer now');
+  assert.equal(at('Jun 2 at 9am (Pacific/Auckland)'), Date.parse('2027-06-02T09:00:00+12:00'), 'standard time, +12; 2027 is nearer');
+  assert.equal(at('7:50pm (Pacific/Auckland)'), Date.parse('2026-12-10T19:50:00+13:00'), 'a time alone: today');
+  assert.equal(at('5pm (Pacific/Auckland)'), Date.parse('2026-12-11T17:00:00+13:00'), 'a time alone, already past: tomorrow');
+  assert.equal(at('Dec 10 at 7:50pm'), Date.UTC(2026, 11, 10, 19, 50), 'no zone: UTC');
+  for (const bad of ['', null, 'soon', '7:50pm (Not/AZone)', 'Foo 3 at 1pm']) assert.equal(at(bad), null, String(bad));
+});
+
+test('sessionAhead: the 5-hour usage less the share of the window gone; null without a figure or a reset time', () => {
+  const now = Date.parse('2026-12-10T18:00:00+13:00');
+  const lim = (pct, resets = 'Dec 10 at 7:50pm (Pacific/Auckland)') => ({ name: 'Session', pct, resets });
+  // 1 h 50 min left of 5 h: 3 h 10 min gone, 63.3%.
+  assert.ok(Math.abs(S.sessionAhead(lim(80), now) - (80 - 100 * 190 / 300)) < 1e-9);
+  assert.ok(S.sessionAhead(lim(40), now) < 0, 'behind the time');
+  assert.ok(Math.abs(S.sessionAhead(lim(30, 'Dec 10 at 10pm (Pacific/Auckland)'), now) - 10) < 1e-9, '1 h of 5 gone');
+  assert.equal(S.sessionAhead(lim(30, 'Dec 10 at 11:30pm (Pacific/Auckland)'), now), 30, 'a reset over 5 h away: no time gone');
+  assert.equal(S.sessionAhead(lim(90, 'Dec 10 at 5pm (Pacific/Auckland)'), now), -10, 'a reset already past: all the time gone');
+  assert.equal(S.sessionAhead(lim(50, 'soon'), now), null);
+  assert.equal(S.sessionAhead({ name: 'Session', pct: null, resets: 'x' }, now), null);
+  assert.equal(S.sessionAhead(null, now), null);
+  assert.equal(S.WINDOW_MS, 5 * 3600 * 1000);
+});
+
 test('seasonOf: spring up to the first bound, summer, autumn, then winter from the last; null with no figure', () => {
   assert.deepEqual(S.SEASONS, ['spring', 'summer', 'autumn', 'winter']);
   const at = (pct, b) => S.seasonOf(pct, b);
@@ -139,7 +167,8 @@ test('the snapshot: tasks queued by session (with its role), and the sky from th
   assert.deepEqual(sn.tasks, { total: 6, queued: [{ for: 'HIGH-a', role: 'high', count: 3 }, { for: 'LOW-d', role: 'low', count: 2 },
     { for: 'not-in-the-hive', role: 'med', count: 1 }] });
   assert.deepEqual(sn.sky, { night: false, lamp: false, held: false, sunset: 95, season: 'summer', seasons: [25, 50, 75],
-    weekly: { pct: 40, stale: true }, session: { pct: 70 } });
+    weekly: { pct: 40, stale: true }, session: { pct: 70, ahead: null } });
+  assert.deepEqual(S.snapshot({ agents: AGENTS, session: { pct: 70, ahead: 12.5, resets: 'x' } }).sky.session, { pct: 70, ahead: 12.5 });
   assert.equal(S.snapshot({ agents: AGENTS }).sky.season, null, 'no weekly figure: no season');
 });
 

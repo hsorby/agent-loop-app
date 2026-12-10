@@ -2546,12 +2546,21 @@
   }
   // The legend's season bounds: {spring_end, summer_end, autumn_end}.
   const seasonVars = () => ({ spring_end: settings.seasons[0], summer_end: settings.seasons[1], autumn_end: settings.seasons[2] });
+  // The 5-hour limit of a status.json (usage.limits "Session"), with `ahead` (Sess.sessionAhead) added; null without one.
+  function sessionLimit(st) {
+    const l = ((st && st.usage && st.usage.limits) || []).find((x) => /session|5.?h/i.test(x.name || ''));
+    return l ? { ...l, ahead: Sess.sessionAhead(l, Date.now()) } : null;
+  }
+  // The 5-hour pace for the sun's panel: how far the usage is ahead of the time gone in the window.
+  const paceText = (ahead) => (ahead == null ? 'unknown (no reset time)'
+    : ahead > 0.5 ? `${Math.round(ahead)} points ahead of the time gone: the cloud greys` : 'keeping up with the time gone: a white cloud');
   // The sun's (by night the moon's or the lamp's) panel: every usage figure the loop has.
   function skyInfo() {
     const u = skyUsage, sk = Sess.skyOf(u);
     if (!u) return el('div', {}, el('b', {}, 'Usage'), el('div', { class: 'who' }, 'No weekly usage figure yet.'));
     const noGuard = u.source === 'status';
     const limits = ((lastStatus && lastStatus.usage && lastStatus.usage.limits) || []);
+    const ses = sessionLimit(lastStatus);
     const row = (k, v, cls) => el('div', { class: 'srow' + (cls ? ` ${cls}` : '') }, el('span', { class: 'who' }, k), ' ', v);
     return el('div', { class: 'skyinfo' },
       el('div', { class: 'ausage' + (u.stale ? ' stale' : '') },
@@ -2559,13 +2568,15 @@
         u.resets ? ` · resets ${resetsText(u.resets)}` : ''),
       limits.length ? el('div', { class: 'slimits' }, limits.map((l) => row(l.name, `${l.pct}%${l.resets ? ` · resets ${resetsText(l.resets)}` : ''}`, 'session'))) : null,
       row('Season', seasonText(Sess.seasonOf(u.pct))),
+      ses ? row('5-hour pace', paceText(ses.ahead)) : null,
       noGuard ? row('Guard', 'not installed: nothing is held at the limit') : [
         row('Hold', u.held ? 'on: messages, answers and papers wait for the reset (Urgent ones still go)' : `off (it starts at ${Sess.SUN_PCT}%)`),
         row('Guard', u.override ? 'overridden (usage-guard off): sessions run past the limit' : 'on'),
         row('Woken by Urgent messages', (u.woken || []).length ? u.woken.join(', ') : 'none')],
       el('div', { class: 'who' }, sk.night ? (noGuard ? `Night: past ${Sess.SUN_PCT}% of the weekly limit.` : sk.lamp ?'Night, with a lamp lit: the guard is overridden or an Urgent message went out.' : 'Night: usage is held until the weekly reset.')
         : `The sun rises at 0% on the left and sets at ${Sess.SUN_PCT}% on the right; night after that. The cloud is the 5-hour usage: `
-          + 'beside the sun at 0%, covering it at 100%, the sky darker as it fills.'));
+          + 'beside the sun at 0%, covering it at 100%, the sky darker as it fills; the cloud greys as the usage runs ahead of '
+          + 'the time gone in the 5 hours.'));
   }
   // A session (s: the snapshot's): its mood, role, sleep, queued tasks (the director's), usage, what it waits on, its
   // focus and entries, and its message box.
@@ -2679,7 +2690,7 @@
     // The tasks queued for the agents (the ledger's task list, published by `loop status`).
     food = (st && st.usage && st.usage.food) || null;
     // The 5-hour usage (status.json usage.limits "Session").
-    const session = ((st && st.usage && st.usage.limits) || []).find((l) => /session|5.?h/i.test(l.name || '')) || null;
+    const session = sessionLimit(st);
     const snap = Sess.snapshot({ agents, messages: msgs, food, maintainer: (st && st.usage && st.usage.maintainer) || null,
       usage: skyUsage, session, tree: state, branchNames: names });
     if (!look.theme) {
