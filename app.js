@@ -86,6 +86,7 @@
     if (tree.paths.has('state/priorities.json')) priorities = await getJSON('state/priorities.json').catch(() => priorities);
     usePriorities();
     if (tree.paths.has(RECEIPTS)) receipts = ((await getJSON(RECEIPTS).catch(() => null)) || {}).receipts || receipts;
+    drawLogin(tree.paths.has('state/status.json') ? await getJSON('state/status.json').catch(() => null) : null);
     for (const w of [...treeWatchers]) if (!w()) treeWatchers.delete(w);
     return tree;
   }
@@ -1481,6 +1482,7 @@
         el('div', { class: 'arow' },
           el('span', { class: `dot ${r.running ? 'on' : 'off'}`, title: r.running ? 'running' : 'not running' }),
           roleDot(r.name), el('b', {}, r.name), r.loop ? el('span', { class: 'badge' }, Sess.ROLE_TEXT.loop) : null,
+          Sess.loginStopped(r) ? el('span', { class: 'badge login' }, 'login expired') : null,
           (r.idle_with_work || []).length ? el('span', { class: 'badge idle', title: `idle with work: ${r.idle_with_work.join(', ')}` }, '! idle with work') : null,
           el('span', { class: 'grow' }),
           r.context_tokens ? el('span', { class: 'who' }, `${Math.round(r.context_tokens / 1000)}k ctx`) : null,
@@ -1488,7 +1490,7 @@
         r.loop ? null : priorityBox(r),
         r.items && r.items.length ? el('div', { class: 'alinks' }, r.state === 'blocked' ? 'Waiting on: ' : 'Will need (soon blocking): ', r.items.map((id) =>
           el('a', { href: `#/item/${id}`, class: 'alink' }, el('b', {}, id), titles.has(id) ? ` ${titles.get(id).slice(0, 70)}` : ''))) : null,
-        r.why && !(r.items && r.items.length) ? el('div', { class: 'awhy' }, r.why) : null,
+        r.why && !(r.items && r.items.length) ? el('div', { class: 'awhy' + (Sess.loginStopped(r) ? ' login' : '') }, whyText(r)) : null,
         r.permission ? el('a', { href: '#/permission', class: 'alink permlink' }, 'Approve or deny it in Permission →') : null,
         r.working_on ? el('div', { class: 'adetail' }, el('span', { class: 'who' }, r.state === 'working' ? 'Working on: ' : 'Last: '), r.working_on) : null,
         el('div', { class: 'who' }, r.running ? '' : 'not running · ', r.updated ? `last active ${age(r.updated)} ago` : ''),
@@ -2422,6 +2424,13 @@
 
   let lastStatus = null;
   const MOOD_TEXT = { working: 'working', blocked: 'blocked: waiting on you', quiet: 'stalled or stopped' };
+  // A session's mood badge, from its status row: a quiet one stopped by the expired login says so.
+  function moodBadge(a) {
+    if (!a.state) return null;
+    const mood = Sess.moodOf(a);
+    return mood === 'quiet' && Sess.loginStopped(a) ? el('span', { class: 'badge hmood quiet login' }, 'stopped: login expired')
+      : el('span', { class: `badge hmood ${mood}` }, MOOD_TEXT[mood]);
+  }
 
   const fmtTok = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(Math.round(n)));
   // A session's status row (a session named only in messages.json has none: a stalled ghost).
@@ -2447,11 +2456,11 @@
   // A session's focus: what the agent is working on now.
   function focusInfo(s) {
     const a = agentRow(s.name);
-    const focus = a.working_on || a.detail || a.why;
+    const focus = a.working_on || a.detail || whyText(a);
     return el('div', {},
-      el('div', { class: 'arow' }, el('b', {}, `${a.name}: current focus`), el('span', { class: `badge hmood ${s.mood}` }, MOOD_TEXT[s.mood])),
+      el('div', { class: 'arow' }, el('b', {}, `${a.name}: current focus`), moodBadge(a)),
       el('div', { class: 'adetail hfocus' }, focus || 'Nothing reported yet.'),
-      a.why && a.why !== focus ? el('div', { class: 'awhy' }, a.why) : null,
+      a.why && whyText(a) !== focus ? el('div', { class: 'awhy' }, whyText(a)) : null,
       a.updated ? el('div', { class: 'who' }, `last active ${age(a.updated)} ago`) : null);
   }
 
@@ -2469,7 +2478,6 @@
   // and its tasks under way.
   const GUARD_SOURCE = { said: 'it said so (loop maintenance at)', message: 'its last message', task: 'the last task it added',
     alert: 'the last idle alert it was sent', default: 'nothing recent: it waits at LOOP' };
-  const moodBadge = (a) => (a.state ? el('span', { class: `badge hmood ${Sess.moodOf(a)}` }, MOOD_TEXT[Sess.moodOf(a)]) : null);
   function guardInfo() {
     const mt = (lastStatus && lastStatus.usage && lastStatus.usage.maintainer) || {};
     const a = mt.name ? agentRow(mt.name) : null;
@@ -2540,7 +2548,7 @@
     const link = (id, title) => el('a', { href: `#/item/${id}`, class: 'alink' }, el('b', {}, id), title ? ` ${String(title).slice(0, 80)}` : '');
     const director = s.role === 'loop';
     return el('div', {},
-      el('div', { class: 'arow' }, el('b', {}, a.name), el('span', { class: `badge hmood ${s.mood}` }, MOOD_TEXT[s.mood]),
+      el('div', { class: 'arow' }, el('b', {}, a.name), moodBadge(a),
         el('span', { class: 'who' }, ` · ${director ? word('director') : word('session', { role: Sess.ROLE_TEXT[s.role] })}`)),
       s.asleep != null ? el('div', { class: 'who hsleep' }, s.asleep ? 'Asleep: the usage hold is on until the reset.'
         : 'Awake: woken by an urgent message, while its session works.') : null,
@@ -2549,7 +2557,7 @@
       usageInfo(a, snap),
       a.items && a.items.length ? el('div', { class: 'alinks' }, s.mood === 'blocked' ? 'Waiting on: ' : 'Will need: ',
         a.items.map((id) => link(id, titles.get(id)))) : null,
-      a.why && !(a.items && a.items.length) ? el('div', { class: 'awhy' }, a.why) : null,
+      a.why && !(a.items && a.items.length) ? el('div', { class: 'awhy' }, whyText(a)) : null,
       a.working_on ? el('div', { class: 'adetail' }, el('span', { class: 'who' }, s.mood === 'working' ? 'Working on: ' : 'Last: '), a.working_on) : null,
       (a.recent || []).length ? el('details', { class: 'arecent' }, el('summary', {}, `Its entries (${a.recent.length})`),
         el('div', { class: 'alinks' }, a.recent.map((x) => link(x.id, x.title)))) : null,
@@ -2756,7 +2764,19 @@
           location.hash = '#/list';
           route();
         } }, 'Save'),
-        el('button', { class: 'ghost', onclick: () => { ['loop.token', 'loop.repo', 'loop.branch'].forEach((k) => safeSet(k, null)); showSettings('Signed out.'); } }, 'Sign out'))));
+        el('button', { class: 'ghost', onclick: () => { ['loop.token', 'loop.repo', 'loop.branch'].forEach((k) => safeSet(k, null)); showSettings('Signed out.'); } }, 'Sign out')),
+      notifySettings()));
+  }
+  // Settings: whether this browser tells the owner when the Claude login expires (see drawLogin).
+  function notifySettings() {
+    const p = canNotify() ? Notification.permission : 'none';
+    const text = { granted: 'On: this browser tells you when the Claude login expires, while the app is open (also in a background tab).',
+      denied: 'Blocked: allow notifications for this site in the browser\'s settings to be told when the Claude login expires.',
+      default: 'Be told when the Claude login expires and sessions stop, while the app is open (also in a background tab).',
+      none: 'This browser cannot show notifications.' }[p];
+    const box = el('div', { class: 'notifyset' }, el('h2', {}, 'Notifications'), el('p', {}, text),
+      notifyMe(() => box.replaceWith(notifySettings())));
+    return box;
   }
 
   // quiet: a redraw after the background tree reload, which keeps the scroll position.
@@ -2775,6 +2795,51 @@
         + `after the reset${u.resets ? ` (${String(u.resets).replace(/\s*\(.*\)$/, '')})` : ''}.`;
     }
   }
+
+  // The Claude login expired (status.json login, Sess.loginOf): sessions stopped until someone runs /login. Each tree
+  // load (loadTree) redraws a banner on every tab, puts "(!) " before the page title, and gives one browser
+  // notification per expiry (keyed on login.since, kept in localStorage) once notifications are allowed: the banner's
+  // or Settings' "Notify me" asks, never on load. The store resumes the sessions after a login; the banner goes when
+  // status.json no longer lists them. Notifications need the app open, also in a background tab (the 2-min reload
+  // below). Before it expires: a quieter banner from LOGIN_WARN_DAYS before login.expires_at (Sess.loginSoon), no
+  // title marker or notification.
+  const TITLE = document.title;
+  const LOGIN_SEEN = 'loop.loginNotified';
+  const canNotify = () => typeof Notification === 'function';
+  const notifyMe = (after) => (canNotify() && Notification.permission === 'default'
+    ? el('button', { class: 'ghost notifyme', type: 'button', onclick: async () => {
+      try { await Notification.requestPermission(); } catch (e) { /* unsupported */ }
+      after();
+    } }, 'Notify me') : null);
+  function drawLogin(st) {
+    const login = Sess.loginOf(st);
+    const head = Sess.loginHeadline(login), soon = Sess.loginSoon(login);
+    const box = $('#login');
+    box.hidden = !head && !soon;
+    box.classList.toggle('soon', !head && !!soon);
+    document.title = head ? `(!) ${TITLE}` : TITLE;
+    if (!head) {
+      return box.replaceChildren(...(soon ? [el('span', { class: 'lhead' }, soon), ' Run this in any Claude session to renew it:',
+        el('code', { class: 'lcmd' }, '/login')] : []));
+    }
+    box.replaceChildren(...[el('div', { class: 'lhead' }, head),
+      el('div', {}, 'Run this in any Claude session:'), el('code', { class: 'lcmd' }, '/login'),
+      el('div', { class: 'lwho' }, login.sessions.join(', '), login.since ? `${login.sessions.length ? ' · ' : ''}since ${age(login.since)} ago` : ''),
+      el('div', { class: 'lwho' }, 'They go on by themselves once the login works again.'),
+      notifyMe(() => drawLogin(st))].filter(Boolean));
+    if (Sess.loginNotify(login, safeGet(LOGIN_SEEN) || null)) {
+      safeSet(LOGIN_SEEN, Sess.loginKey(login));
+      if (canNotify() && Notification.permission === 'granted') {
+        try { new Notification('Claude login expired', { body: `${head} ${Sess.LOGIN_FIX}`, tag: 'loop-login' }); } catch (e) { /* needs a service worker here */ }
+      }
+    }
+  }
+  // A row stopped by the expired login (since its login_since) says so, apart from waiting on the owner.
+  const whyText = (r) => (Sess.loginStopped(r) ? `Stopped${r.login_since ? ` ${age(r.login_since)} ago` : ''}: the Claude `
+    + `login expired. ${Sess.LOGIN_FIX} It goes on by itself after that.` : r.why);
+  // The pages poll only while visible, and not all of them: this keeps the tree (and so the login) fresh on any page,
+  // also in a background tab, so the title and the notification show there.
+  setInterval(() => { if (cfg.token && cfg.repo && Date.now() - tree.at > 110_000) loadTree().catch(() => {}); }, 120_000);
 
   async function route(opts) {
     if (!cfg.token || !cfg.repo) return showSettings();

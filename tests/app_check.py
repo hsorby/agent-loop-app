@@ -1109,6 +1109,136 @@ def check_new_ledger(browser, base, loop_bin, tmp, vp, label, shots, failures):
     ctx.close()
 
 
+# A stand-in for the browser's Notification: permission kept in localStorage (test.perm), each notification shown
+# added to localStorage test.notes, so both survive a reload. try: sandboxed frames have no storage.
+NOTIFY_STUB = """try { (() => {
+  const notes = () => JSON.parse(localStorage.getItem('test.notes') || '[]');
+  class N { constructor(title, o) { localStorage.setItem('test.notes', JSON.stringify([...notes(), { title, body: (o || {}).body, tag: (o || {}).tag }])); } }
+  N.permission = localStorage.getItem('test.perm') || 'default';
+  N.requestPermission = async () => { localStorage.setItem('test.perm', 'granted'); N.permission = 'granted'; return 'granted'; };
+  window.Notification = N;
+})(); } catch (e) {}"""
+
+
+def check_login(browser, base, loop_bin, tmp, vp, label, shots, failures):
+    """The Claude login expired (status.json login {expired, since, sessions}; rows why "login expired"): a banner on
+    every tab with /login on its own line, the sessions and since when; "(!) " before the page title; the rows say
+    "login expired" apart from waiting on the owner. One notification per expiry (its since), once allowed through
+    "Notify me" (never asked on load). A status without the block, or expired false, shows none of it."""
+    (tmp / 'login').mkdir()
+    repo = make_fixture(loop_bin, tmp / 'login', None)
+    stp = repo / 'state' / 'status.json'
+    plain = json.loads(stp.read_text())
+    plain.pop('login', None)
+    row = lambda name, **x: {'name': name, 'job': name.lower()[:8], 'state': 'working', 'running': True, 'items': [],
+                             'updated': '2026-12-10T09:00:00+13:00', **x}
+    plain['agents'] = [row('HIGH-a'), row('merge-coordinator'), row('LOOP', loop=True)]
+    stp.write_text(json.dumps(plain))
+    since = lambda mins: time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - mins * 60))
+
+    def expire(when, names=('HIGH-a', 'merge-coordinator')):
+        st = json.loads(json.dumps(plain))
+        for r in st['agents']:
+            if r['name'] in names:
+                r.update(state='stalled', running=False, why='login expired', login_since=when)
+        st['login'] = {'expired': True, 'since': when, 'sessions': list(names), 'expires_at': None}
+        stp.write_text(json.dumps(st))
+
+    ctx = browser.new_context(viewport=vp, has_touch=label == 'phone')
+    ctx.add_init_script("try { localStorage.setItem('loop.token','test-token');localStorage.setItem('loop.repo','me/loop'); } catch (e) {}")
+    ctx.add_init_script(NOTIFY_STUB)
+    ctx.route('https://api.github.com/**', fake_github(repo))
+    page = ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    notes = lambda: page.evaluate("JSON.parse(localStorage.getItem('test.notes') || '[]')")
+
+    page.goto(base + '#/status')
+    page.wait_for_selector('.agent')
+    check(page, page.locator('#login').is_hidden() and page.title() == 'Agent Loop' and page.locator('.badge.login').count() == 0,
+          f'Login: no block, no banner and a plain title ({page.title()!r})', failures)
+
+    first = since(5)
+    expire(first)
+    page.reload()
+    page.wait_for_selector('#login:not([hidden])')
+    text = page.locator('#login').inner_text()
+    check(page, '2 sessions stopped: the Claude login expired.' in text and page.locator('#login code').inner_text() == '/login'
+          and 'HIGH-a, merge-coordinator' in text and 'since 5 min ago' in text,
+          f'Login: the banner names the sessions, since when, and /login on its own ({text!r})', failures)
+    check(page, page.title() == '(!) Agent Loop', f'Login: "(!) " before the title ({page.title()!r})', failures)
+    check(page, page.locator('#login .notifyme').count() == 1 and notes() == []
+          and page.evaluate("localStorage.getItem('test.perm')") is None,
+          'Login: "Notify me" offered; nothing asked or shown on load', failures)
+    if shots:
+        page.screenshot(path=f'{shots}/{label}-login-banner.png')
+    page.locator('#login .notifyme').click()
+    page.wait_for_selector('#login .notifyme', state='detached')
+    check(page, notes() == [] and 'null' not in page.locator('#login').inner_text(),
+          f'Login: allowing notifications does not notify the expiry already on screen ({page.locator("#login").inner_text()!r})', failures)
+
+    # Every tab: Status says why those rows stopped, apart from blocked; the Hive tab has the banner too.
+    page.goto(base + '#/status')
+    page.wait_for_selector('.agent .badge.login')
+    stopped = page.evaluate("[...document.querySelectorAll('.agent')].filter((a) => a.querySelector('.badge.login')).map((a) => a.querySelector('b').textContent)")
+    why = page.locator('.agent', has=page.locator('.badge.login')).first.locator('.awhy.login').inner_text()
+    check(page, sorted(stopped) == ['HIGH-a', 'merge-coordinator'] and why.startswith('Stopped 5 min ago:') and '/login' in why
+          and page.locator('#login').is_visible(),
+          f'Login: Status rows say "login expired" and what to do ({stopped}, {why!r})', failures)
+    if shots:
+        page.screenshot(path=f'{shots}/{label}-login-status.png', full_page=True)
+    page.goto(base + '#/hive')
+    page.wait_for_selector('.gview .hive .hits [data-k="cluster"]')
+    check(page, page.locator('#login').is_visible() and page.title() == '(!) Agent Loop', 'Login: the banner and title on the Hive tab', failures)
+    if shots:
+        page.screenshot(path=f'{shots}/{label}-login-hive.png')
+    names = page.evaluate("[...document.querySelectorAll('.gview .hive text')].map((t) => t.textContent)")
+    page.locator(f'.gview .hive .hits g[data-k="cluster"][data-i="{names.index("HIGH-a")}"] rect').last.dispatch_event('click')
+    page.wait_for_selector('.hinfo .hmood')
+    mood, info = page.locator('.hinfo .hmood').first.inner_text(), page.locator('.hinfo').inner_text()
+    check(page, mood == 'stopped: login expired' and 'Run /login' in info,
+          f'Login: a stopped cluster\'s info says the login expired ({mood!r})', failures)
+    if shots:
+        page.locator('.hinfo').screenshot(path=f'{shots}/{label}-login-hive-info.png')
+
+    # A new expiry (a later since) notifies once; reloads and refreshes of the same one do not.
+    expire(since(1))
+    page.goto(base + '#/list')
+    page.locator('#refresh').click()
+    page.wait_for_selector('#login >> text=since 1 min ago')
+    page.reload()
+    page.wait_for_selector('#login:not([hidden])')
+    got = notes()
+    check(page, len(got) == 1 and got[0]['title'] == 'Claude login expired' and '/login' in got[0]['body'] and got[0]['tag'] == 'loop-login',
+          f'Login: one notification for the new expiry, none again on reload ({got})', failures)
+    page.goto(base + '#/settings')
+    page.wait_for_selector('.notifyset')
+    check(page, page.locator('.notifyset').inner_text().count('On:') == 1, 'Login: Settings says notifications are on', failures)
+
+    # The login works again: the store drops the block's sessions; a refresh takes the banner and the marker away.
+    def fine(expires_in_days):
+        ok = json.loads(json.dumps(plain))
+        ok['login'] = {'expired': False, 'since': None, 'sessions': [],
+                       'expires_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() + expires_in_days * 86400))}
+        stp.write_text(json.dumps(ok))
+        page.goto(base + '#/list')
+        page.locator('#refresh').click()
+    fine(30)
+    page.wait_for_selector('#login', state='hidden')
+    check(page, page.title() == 'Agent Loop' and len(notes()) == 1, 'Login: back to normal once it works again', failures)
+    # Under three days before it runs out: the quieter renew banner, with /login, but no title marker or notification.
+    fine(1.5)
+    page.wait_for_selector('#login.soon:not([hidden])')
+    text = page.locator('#login').inner_text()
+    check(page, 'The Claude login expires in 2 days.' in text and page.locator('#login code').inner_text() == '/login'
+          and page.title() == 'Agent Loop' and len(notes()) == 1,
+          f'Login: under 3 days left, a quieter banner to renew; no (!) or notification ({text!r})', failures)
+    if shots:
+        page.screenshot(path=f'{shots}/{label}-login-soon.png')
+    check(page, not errors, f'Login: no page errors {errors}', failures)
+    ctx.close()
+
+
 def run(loop_bin, graph, shots):
     failures = []
     with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as t:
@@ -2898,6 +3028,7 @@ def run(loop_bin, graph, shots):
                 check_themes(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_receipts(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_new_ledger(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
+                check_login(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
 
             ctx = browser.new_context()
             page = ctx.new_page()
