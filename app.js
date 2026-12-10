@@ -86,6 +86,7 @@
     if (tree.paths.has('state/priorities.json')) priorities = await getJSON('state/priorities.json').catch(() => priorities);
     usePriorities();
     if (tree.paths.has(RECEIPTS)) receipts = ((await getJSON(RECEIPTS).catch(() => null)) || {}).receipts || receipts;
+    drawLogin(tree.paths.has('state/status.json') ? await getJSON('state/status.json').catch(() => null) : null);
     for (const w of [...treeWatchers]) if (!w()) treeWatchers.delete(w);
     return tree;
   }
@@ -1415,6 +1416,11 @@
     draw();
     return el('div', { class: 'mreply' }, body, cut, toggle);
   }
+  // A row with no job (an interactive VS Code or terminal session, kind "interactive") has no message box: the loop
+  // cannot type into it. This says so instead.
+  const noMessage = (r) => (r.kind === 'interactive'
+    ? 'A VS Code / terminal session: the loop cannot type into it, so write to it there.'
+    : 'The loop cannot message this session: it has no job.');
   function messageBox(r, open) {
     const last = el('span', { class: 'mlast' });
     const list = el('div', { class: 'msent' });
@@ -1485,6 +1491,7 @@
         el('div', { class: 'arow' },
           el('span', { class: `dot ${r.running ? 'on' : 'off'}`, title: r.running ? 'running' : 'not running' }),
           roleDot(r.name), el('b', {}, r.name), r.loop ? el('span', { class: 'badge' }, Sess.ROLE_TEXT.loop) : null,
+          Sess.loginStopped(r) ? el('span', { class: 'badge login' }, 'login expired') : null,
           (r.idle_with_work || []).length ? el('span', { class: 'badge idle', title: `idle with work: ${r.idle_with_work.join(', ')}` }, '! idle with work') : null,
           el('span', { class: 'grow' }),
           r.context_tokens ? el('span', { class: 'who' }, `${Math.round(r.context_tokens / 1000)}k ctx`) : null,
@@ -1492,7 +1499,7 @@
         r.loop ? null : priorityBox(r),
         r.items && r.items.length ? el('div', { class: 'alinks' }, r.state === 'blocked' ? 'Waiting on: ' : 'Will need (soon blocking): ', r.items.map((id) =>
           el('a', { href: `#/item/${id}`, class: 'alink' }, el('b', {}, id), titles.has(id) ? ` ${titles.get(id).slice(0, 70)}` : ''))) : null,
-        r.why && !(r.items && r.items.length) ? el('div', { class: 'awhy' }, r.why) : null,
+        r.why && !(r.items && r.items.length) ? el('div', { class: 'awhy' + (Sess.loginStopped(r) ? ' login' : '') }, whyText(r)) : null,
         r.permission ? el('a', { href: '#/permission', class: 'alink permlink' }, 'Approve or deny it in Permission →') : null,
         r.working_on ? el('div', { class: 'adetail' }, el('span', { class: 'who' }, r.state === 'working' ? 'Working on: ' : 'Last: '), r.working_on) : null,
         el('div', { class: 'who' }, r.running ? '' : 'not running · ', r.updated ? `last active ${age(r.updated)} ago` : ''),
@@ -1500,7 +1507,7 @@
           el('div', { class: 'alinks' }, r.recent.map((x) => el('a', { href: `#/item/${x.id}`, class: 'alink' + (x.blocking_now ? ' blocking' : '') },
             el('b', {}, x.id), ` ${x.title.slice(0, 70)} `,
             el('span', { class: 'who' }, `${{ question: 'question', content: 'review', pr: 'review' }[x.tab] || x.tab}${['answered', 'closed'].includes(x.status) ? ' · ' + x.status : ''}`))))) : null,
-        messageBox(r)))
+        r.job ? messageBox(r) : el('div', { class: 'who anomsg' }, noMessage(r))))
         : el('p', { class: 'empty' }, 'None.')));
     await loadMine().catch(() => {});
     main().replaceChildren(deadlinesCard(), usage, ...sections, permissionsCard(plog), triageCard(triage),
@@ -1723,12 +1730,13 @@
 
   // ------------------------------------------------------------ Tasks: the ledger's task list
   // state/tasks.json (`loop task`): what each session has been given to do, grouped under each agent's live state
-  // (state/status.json: working now, blocked, idle), agents in role order. todo reads as "queued". Filters: all,
-  // doing, waiting on the owner (only open, unanswered loop items: LoopTasks.waitOf); done tasks (shown for
+  // (state/status.json: working now, blocked, idle; not tracked when it has no row), agents in role order. todo reads as
+  // "queued"; a doing task whose agent is idle is flagged "doing, agent idle" (LoopTasks.idleDoing). Filters: all,
+  // doing, agent idle, waiting on the owner (only open, unanswered loop items: LoopTasks.waitOf); done tasks (shown for
   // TASK_DONE_DAYS) are collapsed at the foot.
   const T = window.LoopTasks;
   const TASK_DONE_DAYS = 7;
-  const TASK_FILTERS = [['all', 'All'], ['doing', 'Doing'], ['waiting', 'Waiting on me']];
+  const TASK_FILTERS = [['all', 'All'], ['doing', 'Doing'], ['stuck', 'Agent idle'], ['waiting', 'Waiting on me']];
   function taskSource(src, titles) {
     if (!src) return null;
     if (/^[QRC]-\d+$/.test(src)) return el('a', { href: `#/item/${src}`, class: 'alink', title: titles.get(src) || '' }, src);
@@ -1753,8 +1761,9 @@
       : ['waiting on ', w.on];
     return el('span', { class: `tchip waiting${w.owner ? ' owner' : ''}`, 'data-wait': w.kind }, ...parts);
   }
-  function taskRow(t, ctx, withName) {
+  function taskRow(t, ctx, withName, state) {
     const chip = t.status === 'waiting' ? waitChip(T.waitOf(t, ctx.items, ctx.tasks), ctx.titles)
+      : state && T.idleDoing(t, state) ? el('span', { class: 'tchip doing stuck', title: 'Its agent is idle with this task still doing' }, 'doing, agent idle')
       : el('span', { class: `tchip ${t.status}` }, T.STATUS_LABEL[t.status] || t.status);
     return el('div', { class: 'trow', 'data-task': t.id },
       el('div', { class: 'arow' }, chip, withName ? el('b', {}, t.for) : null, el('span', { class: 'ttitle' }, t.title)),
@@ -1775,32 +1784,38 @@
     const open = tasks.filter((t) => t.status !== 'done');
     const done = tasks.filter((t) => t.status === 'done' && (Date.now() - Date.parse(t.updated)) / 864e5 <= TASK_DONE_DAYS)
       .sort((a, b) => b.updated.localeCompare(a.updated));
-    const inFilter = (t, k) => k === 'all' || (k === 'waiting' ? t.status === 'waiting' && T.waitOf(t, ctx.items, tasks).owner : t.status === k);
+    const states = new Map([...new Set(open.map((t) => t.for))].map((n) => [n, T.agentState(n, rows)]));
+    const inFilter = (t, k) => k === 'all' || (k === 'waiting' ? t.status === 'waiting' && T.waitOf(t, ctx.items, tasks).owner
+      : k === 'stuck' ? T.idleDoing(t, states.get(t.for)) : t.status === k);
     const shown = open.filter((t) => inFilter(t, filter));
-    const sw = el('div', { class: 'switch' }, TASK_FILTERS.map(([k, label]) => el('button', { class: k === filter ? 'on' : '',
-      onclick: () => { safeSet('loop.tasks.filter', k); showTasks(); } }, `${label} (${open.filter((t) => inFilter(t, k)).length})`)));
+    const sw = el('div', { class: 'switch wrap tfilters' }, TASK_FILTERS.map(([k, label]) => {
+      const n = open.filter((t) => inFilter(t, k)).length;
+      return el('button', { class: (k === filter ? 'on' : '') + (k === 'stuck' && n ? ' warn' : ''), 'data-filter': k,
+        onclick: () => { safeSet('loop.tasks.filter', k); showTasks(); } }, `${label} (${n})`);
+    }));
     const ORDER = ['doing', 'waiting', 'todo'];
     const names = [...new Set(shown.map((t) => t.for))].sort((a, b) => Sess.roleRank({ name: a }) - Sess.roleRank({ name: b }) || a.localeCompare(b));
-    const states = new Map(names.map((n) => [n, T.agentState(n, rows)]));
     const card = (n) => {
       const state = states.get(n);
       const ts = shown.filter((t) => t.for === n).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.id.localeCompare(b.id));
       return el('section', { class: 'status-card tgroup', 'data-agent': n, 'data-state': state.key },
         el('h3', {}, roleDot(n), ` ${n} `, el('span', { class: 'n' }, String(ts.length)), el('span', { class: 'grow' }),
-          el('span', { class: `tstate ${state.key}` }, state.label)), ...ts.map((t) => taskRow(t, ctx, false)));
+          el('span', { class: `tstate ${state.key}` }, state.label)),
+        state.interactive ? el('div', { class: 'who tkind' }, 'A VS Code / terminal session') : null,
+        ...ts.map((t) => taskRow(t, ctx, false, state)));
     };
     const sections = T.GROUPS.flatMap(([key, label]) => {
       const ns = names.filter((n) => states.get(n).key === key);
       return ns.length ? [el('h3', { class: 'tsection', 'data-state': key }, `${label} `, el('span', { class: 'n' }, String(ns.length))),
         ...ns.map(card)] : [];
     });
-    main().replaceChildren(
+    main().replaceChildren(...[
       el('h2', { class: 'permh' }, 'Tasks ', el('span', { class: 'n' }, String(open.length))),
       el('p', { class: 'who' }, `What each agent has been given to do, under what it is doing now. Queued tasks wait their turn behind the one under way; ${word('tasks_tab')}`),
       sw,
       ...(sections.length ? sections : [el('p', { class: 'empty' }, tasks.length ? 'Nothing here.' : 'No tasks yet.')]),
       done.length ? el('details', { class: 'tdone' }, el('summary', {}, `Done in the last ${TASK_DONE_DAYS} days (${done.length})`),
-        ...done.map((t) => taskRow(t, ctx, true))) : null);
+        ...done.map((t) => taskRow(t, ctx, true))) : null].filter(Boolean));
     setPoll(async () => { await loadTree(); if (location.hash.startsWith('#/tasks')) await showTasks(); }, 60_000);
   }
 
@@ -2426,6 +2441,13 @@
 
   let lastStatus = null;
   const MOOD_TEXT = { working: 'working', blocked: 'blocked: waiting on you', quiet: 'stalled or stopped' };
+  // A session's mood badge, from its status row: a quiet one stopped by the expired login says so.
+  function moodBadge(a) {
+    if (!a.state) return null;
+    const mood = Sess.moodOf(a);
+    return mood === 'quiet' && Sess.loginStopped(a) ? el('span', { class: 'badge hmood quiet login' }, 'stopped: login expired')
+      : el('span', { class: `badge hmood ${mood}` }, MOOD_TEXT[mood]);
+  }
 
   const fmtTok = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(Math.round(n)));
   // A session's status row (a session named only in messages.json has none: a stalled ghost).
@@ -2451,11 +2473,11 @@
   // A session's focus: what the agent is working on now.
   function focusInfo(s) {
     const a = agentRow(s.name);
-    const focus = a.working_on || a.detail || a.why;
+    const focus = a.working_on || a.detail || whyText(a);
     return el('div', {},
-      el('div', { class: 'arow' }, el('b', {}, `${a.name}: current focus`), el('span', { class: `badge hmood ${s.mood}` }, MOOD_TEXT[s.mood])),
+      el('div', { class: 'arow' }, el('b', {}, `${a.name}: current focus`), moodBadge(a)),
       el('div', { class: 'adetail hfocus' }, focus || 'Nothing reported yet.'),
-      a.why && a.why !== focus ? el('div', { class: 'awhy' }, a.why) : null,
+      a.why && whyText(a) !== focus ? el('div', { class: 'awhy' }, whyText(a)) : null,
       a.updated ? el('div', { class: 'who' }, `last active ${age(a.updated)} ago`) : null);
   }
 
@@ -2473,7 +2495,6 @@
   // and its tasks under way.
   const GUARD_SOURCE = { said: 'it said so (loop maintenance at)', message: 'its last message', task: 'the last task it added',
     alert: 'the last idle alert it was sent', default: 'nothing recent: it waits at LOOP' };
-  const moodBadge = (a) => (a.state ? el('span', { class: `badge hmood ${Sess.moodOf(a)}` }, MOOD_TEXT[Sess.moodOf(a)]) : null);
   function guardInfo() {
     const mt = (lastStatus && lastStatus.usage && lastStatus.usage.maintainer) || {};
     const a = mt.name ? agentRow(mt.name) : null;
@@ -2544,7 +2565,7 @@
     const link = (id, title) => el('a', { href: `#/item/${id}`, class: 'alink' }, el('b', {}, id), title ? ` ${String(title).slice(0, 80)}` : '');
     const director = s.role === 'loop';
     return el('div', {},
-      el('div', { class: 'arow' }, el('b', {}, a.name), el('span', { class: `badge hmood ${s.mood}` }, MOOD_TEXT[s.mood]),
+      el('div', { class: 'arow' }, el('b', {}, a.name), moodBadge(a),
         el('span', { class: 'who' }, ` · ${director ? word('director') : word('session', { role: Sess.ROLE_TEXT[s.role] })}`)),
       s.asleep != null ? el('div', { class: 'who hsleep' }, s.asleep ? 'Asleep: the usage hold is on until the reset.'
         : 'Awake: woken by an urgent message, while its session works.') : null,
@@ -2553,12 +2574,12 @@
       usageInfo(a, snap),
       a.items && a.items.length ? el('div', { class: 'alinks' }, s.mood === 'blocked' ? 'Waiting on: ' : 'Will need: ',
         a.items.map((id) => link(id, titles.get(id)))) : null,
-      a.why && !(a.items && a.items.length) ? el('div', { class: 'awhy' }, a.why) : null,
+      a.why && !(a.items && a.items.length) ? el('div', { class: 'awhy' }, whyText(a)) : null,
       a.working_on ? el('div', { class: 'adetail' }, el('span', { class: 'who' }, s.mood === 'working' ? 'Working on: ' : 'Last: '), a.working_on) : null,
       (a.recent || []).length ? el('details', { class: 'arecent' }, el('summary', {}, `Its entries (${a.recent.length})`),
         el('div', { class: 'alinks' }, a.recent.map((x) => link(x.id, x.title)))) : null,
       el('div', { class: 'who' }, a.updated ? `last active ${age(a.updated)} ago` : ''),
-      a.job ? messageBox(a, tapped) : null);
+      a.job ? messageBox(a, tapped) : a.kind === 'interactive' ? el('div', { class: 'who anomsg' }, noMessage(a)) : null);
   }
 
   // A pair's messages (Sess.pathMessages), newest first, one at a time: ◀ steps back to older ones, ▶ forward again.
@@ -2760,7 +2781,19 @@
           location.hash = '#/list';
           route();
         } }, 'Save'),
-        el('button', { class: 'ghost', onclick: () => { ['loop.token', 'loop.repo', 'loop.branch'].forEach((k) => safeSet(k, null)); showSettings('Signed out.'); } }, 'Sign out'))));
+        el('button', { class: 'ghost', onclick: () => { ['loop.token', 'loop.repo', 'loop.branch'].forEach((k) => safeSet(k, null)); showSettings('Signed out.'); } }, 'Sign out')),
+      notifySettings()));
+  }
+  // Settings: whether this browser tells the owner when the Claude login expires (see drawLogin).
+  function notifySettings() {
+    const p = canNotify() ? Notification.permission : 'none';
+    const text = { granted: 'On: this browser tells you when the Claude login expires, while the app is open (also in a background tab).',
+      denied: 'Blocked: allow notifications for this site in the browser\'s settings to be told when the Claude login expires.',
+      default: 'Be told when the Claude login expires and sessions stop, while the app is open (also in a background tab).',
+      none: 'This browser cannot show notifications.' }[p];
+    const box = el('div', { class: 'notifyset' }, el('h2', {}, 'Notifications'), el('p', {}, text),
+      notifyMe(() => box.replaceWith(notifySettings())));
+    return box;
   }
 
   // quiet: a redraw after the background tree reload, which keeps the scroll position.
@@ -2779,6 +2812,51 @@
         + `after the reset${u.resets ? ` (${String(u.resets).replace(/\s*\(.*\)$/, '')})` : ''}.`;
     }
   }
+
+  // The Claude login expired (status.json login, Sess.loginOf): sessions stopped until someone runs /login. Each tree
+  // load (loadTree) redraws a banner on every tab, puts "(!) " before the page title, and gives one browser
+  // notification per expiry (keyed on login.since, kept in localStorage) once notifications are allowed: the banner's
+  // or Settings' "Notify me" asks, never on load. The store resumes the sessions after a login; the banner goes when
+  // status.json no longer lists them. Notifications need the app open, also in a background tab (the 2-min reload
+  // below). Before it expires: a quieter banner from LOGIN_WARN_DAYS before login.expires_at (Sess.loginSoon), no
+  // title marker or notification.
+  const TITLE = document.title;
+  const LOGIN_SEEN = 'loop.loginNotified';
+  const canNotify = () => typeof Notification === 'function';
+  const notifyMe = (after) => (canNotify() && Notification.permission === 'default'
+    ? el('button', { class: 'ghost notifyme', type: 'button', onclick: async () => {
+      try { await Notification.requestPermission(); } catch (e) { /* unsupported */ }
+      after();
+    } }, 'Notify me') : null);
+  function drawLogin(st) {
+    const login = Sess.loginOf(st);
+    const head = Sess.loginHeadline(login), soon = Sess.loginSoon(login);
+    const box = $('#login');
+    box.hidden = !head && !soon;
+    box.classList.toggle('soon', !head && !!soon);
+    document.title = head ? `(!) ${TITLE}` : TITLE;
+    if (!head) {
+      return box.replaceChildren(...(soon ? [el('span', { class: 'lhead' }, soon), ' Run this in any Claude session to renew it:',
+        el('code', { class: 'lcmd' }, '/login')] : []));
+    }
+    box.replaceChildren(...[el('div', { class: 'lhead' }, head),
+      el('div', {}, 'Run this in any Claude session:'), el('code', { class: 'lcmd' }, '/login'),
+      el('div', { class: 'lwho' }, login.sessions.join(', '), login.since ? `${login.sessions.length ? ' · ' : ''}since ${age(login.since)} ago` : ''),
+      el('div', { class: 'lwho' }, 'They go on by themselves once the login works again.'),
+      notifyMe(() => drawLogin(st))].filter(Boolean));
+    if (Sess.loginNotify(login, safeGet(LOGIN_SEEN) || null)) {
+      safeSet(LOGIN_SEEN, Sess.loginKey(login));
+      if (canNotify() && Notification.permission === 'granted') {
+        try { new Notification('Claude login expired', { body: `${head} ${Sess.LOGIN_FIX}`, tag: 'loop-login' }); } catch (e) { /* needs a service worker here */ }
+      }
+    }
+  }
+  // A row stopped by the expired login (since its login_since) says so, apart from waiting on the owner.
+  const whyText = (r) => (Sess.loginStopped(r) ? `Stopped${r.login_since ? ` ${age(r.login_since)} ago` : ''}: the Claude `
+    + `login expired. ${Sess.LOGIN_FIX} It goes on by itself after that.` : r.why);
+  // The pages poll only while visible, and not all of them: this keeps the tree (and so the login) fresh on any page,
+  // also in a background tab, so the title and the notification show there.
+  setInterval(() => { if (cfg.token && cfg.repo && Date.now() - tree.at > 110_000) loadTree().catch(() => {}); }, 120_000);
 
   async function route(opts) {
     if (!cfg.token || !cfg.repo) return showSettings();

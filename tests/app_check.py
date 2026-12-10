@@ -1071,6 +1071,41 @@ def check_receipts(browser, base, loop_bin, tmp, vp, label, shots, failures):
     ctx.close()
 
 
+def check_interactive_row(browser, base, loop_bin, tmp, vp, label, shots, failures):
+    """An interactive session's row (kind "interactive", job null: a VS Code or terminal session the loop cannot type
+    into) has no message box on the Status tab or in the Hive tab's info, but a line saying to write to it there."""
+    (tmp / 'inter').mkdir()
+    repo = make_fixture(loop_bin, tmp / 'inter', None)
+    stp = repo / 'state' / 'status.json'
+    st = json.loads(stp.read_text())
+    row = lambda name, **x: {'name': name, 'job': name.lower()[:8], 'state': 'working', 'running': True, 'items': [],
+                             'updated': '2026-12-10T09:00:00+13:00', **x}
+    st['agents'] = [row('LOOP', loop=True), row('HIGH-a'), row('agent-loop-48', job=None, kind='interactive')]
+    stp.write_text(json.dumps(st))
+    ctx = browser.new_context(viewport=vp, has_touch=label == 'phone')
+    ctx.add_init_script("try { localStorage.setItem('loop.token','test-token');localStorage.setItem('loop.repo','me/loop'); } catch (e) {}")
+    ctx.route('https://api.github.com/**', fake_github(repo))
+    page = ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(base + '#/status')
+    page.wait_for_selector('.agent .amsg')
+    inter = page.locator('.agent', has=page.locator('b', has_text='agent-loop-48'))
+    check(page, inter.locator('.amsg').count() == 0 and 'write to it there' in inter.locator('.anomsg').inner_text()
+          and page.locator('.agent', has=page.locator('b', has_text='HIGH-a')).locator('.amsg').count() == 1,
+          'Interactive row: no message box on Status, a line saying to write to it in VS Code / the terminal', failures)
+    page.goto(base + '#/hive')
+    page.wait_for_selector('.gview .hive .hits [data-k="cluster"]')
+    names = page.evaluate("[...document.querySelectorAll('.gview .hive text')].map((t) => t.textContent)")
+    hit = next(i for i, n in enumerate(names) if n.startswith('agent-loop'))
+    page.locator(f'.gview .hive .hits g[data-k="cluster"][data-i="{hit}"] rect').last.dispatch_event('click')
+    page.wait_for_selector('.hinfo .hmood')
+    check(page, page.locator('.hinfo .amsg').count() == 0 and 'write to it there' in page.locator('.hinfo .anomsg').inner_text(),
+          'Interactive row: the Hive info says the same, with no message box', failures)
+    check(page, not errors, f'Interactive row: no page errors {errors}', failures)
+    ctx.close()
+
+
 def check_new_ledger(browser, base, loop_bin, tmp, vp, label, shots, failures):
     """A file the ledger does not have yet is not a sign-in fault: a data store with no index.json (no `loop post`
     yet) and one with no state/status.json (no `loop status` yet) say which file is missing and what writes it,
@@ -1143,6 +1178,136 @@ def check_usage_stale(browser, base, loop_bin, tmp, vp, label, shots, failures):
     if shots:
         card.screenshot(path=f'{shots}/{label}-usage-stale.png')
     check(page, not errors, f'Usage: no page errors {errors}', failures)
+    ctx.close()
+
+
+# A stand-in for the browser's Notification: permission kept in localStorage (test.perm), each notification shown
+# added to localStorage test.notes, so both survive a reload. try: sandboxed frames have no storage.
+NOTIFY_STUB = """try { (() => {
+  const notes = () => JSON.parse(localStorage.getItem('test.notes') || '[]');
+  class N { constructor(title, o) { localStorage.setItem('test.notes', JSON.stringify([...notes(), { title, body: (o || {}).body, tag: (o || {}).tag }])); } }
+  N.permission = localStorage.getItem('test.perm') || 'default';
+  N.requestPermission = async () => { localStorage.setItem('test.perm', 'granted'); N.permission = 'granted'; return 'granted'; };
+  window.Notification = N;
+})(); } catch (e) {}"""
+
+
+def check_login(browser, base, loop_bin, tmp, vp, label, shots, failures):
+    """The Claude login expired (status.json login {expired, since, sessions}; rows why "login expired"): a banner on
+    every tab with /login on its own line, the sessions and since when; "(!) " before the page title; the rows say
+    "login expired" apart from waiting on the owner. One notification per expiry (its since), once allowed through
+    "Notify me" (never asked on load). A status without the block, or expired false, shows none of it."""
+    (tmp / 'login').mkdir()
+    repo = make_fixture(loop_bin, tmp / 'login', None)
+    stp = repo / 'state' / 'status.json'
+    plain = json.loads(stp.read_text())
+    plain.pop('login', None)
+    row = lambda name, **x: {'name': name, 'job': name.lower()[:8], 'state': 'working', 'running': True, 'items': [],
+                             'updated': '2026-12-10T09:00:00+13:00', **x}
+    plain['agents'] = [row('HIGH-a'), row('merge-coordinator'), row('LOOP', loop=True)]
+    stp.write_text(json.dumps(plain))
+    since = lambda mins: time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - mins * 60))
+
+    def expire(when, names=('HIGH-a', 'merge-coordinator')):
+        st = json.loads(json.dumps(plain))
+        for r in st['agents']:
+            if r['name'] in names:
+                r.update(state='stalled', running=False, why='login expired', login_since=when)
+        st['login'] = {'expired': True, 'since': when, 'sessions': list(names), 'expires_at': None}
+        stp.write_text(json.dumps(st))
+
+    ctx = browser.new_context(viewport=vp, has_touch=label == 'phone')
+    ctx.add_init_script("try { localStorage.setItem('loop.token','test-token');localStorage.setItem('loop.repo','me/loop'); } catch (e) {}")
+    ctx.add_init_script(NOTIFY_STUB)
+    ctx.route('https://api.github.com/**', fake_github(repo))
+    page = ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    notes = lambda: page.evaluate("JSON.parse(localStorage.getItem('test.notes') || '[]')")
+
+    page.goto(base + '#/status')
+    page.wait_for_selector('.agent')
+    check(page, page.locator('#login').is_hidden() and page.title() == 'Agent Loop' and page.locator('.badge.login').count() == 0,
+          f'Login: no block, no banner and a plain title ({page.title()!r})', failures)
+
+    first = since(5)
+    expire(first)
+    page.reload()
+    page.wait_for_selector('#login:not([hidden])')
+    text = page.locator('#login').inner_text()
+    check(page, '2 sessions stopped: the Claude login expired.' in text and page.locator('#login code').inner_text() == '/login'
+          and 'HIGH-a, merge-coordinator' in text and 'since 5 min ago' in text,
+          f'Login: the banner names the sessions, since when, and /login on its own ({text!r})', failures)
+    check(page, page.title() == '(!) Agent Loop', f'Login: "(!) " before the title ({page.title()!r})', failures)
+    check(page, page.locator('#login .notifyme').count() == 1 and notes() == []
+          and page.evaluate("localStorage.getItem('test.perm')") is None,
+          'Login: "Notify me" offered; nothing asked or shown on load', failures)
+    if shots:
+        page.screenshot(path=f'{shots}/{label}-login-banner.png')
+    page.locator('#login .notifyme').click()
+    page.wait_for_selector('#login .notifyme', state='detached')
+    check(page, notes() == [] and 'null' not in page.locator('#login').inner_text(),
+          f'Login: allowing notifications does not notify the expiry already on screen ({page.locator("#login").inner_text()!r})', failures)
+
+    # Every tab: Status says why those rows stopped, apart from blocked; the Hive tab has the banner too.
+    page.goto(base + '#/status')
+    page.wait_for_selector('.agent .badge.login')
+    stopped = page.evaluate("[...document.querySelectorAll('.agent')].filter((a) => a.querySelector('.badge.login')).map((a) => a.querySelector('b').textContent)")
+    why = page.locator('.agent', has=page.locator('.badge.login')).first.locator('.awhy.login').inner_text()
+    check(page, sorted(stopped) == ['HIGH-a', 'merge-coordinator'] and why.startswith('Stopped 5 min ago:') and '/login' in why
+          and page.locator('#login').is_visible(),
+          f'Login: Status rows say "login expired" and what to do ({stopped}, {why!r})', failures)
+    if shots:
+        page.screenshot(path=f'{shots}/{label}-login-status.png', full_page=True)
+    page.goto(base + '#/hive')
+    page.wait_for_selector('.gview .hive .hits [data-k="cluster"]')
+    check(page, page.locator('#login').is_visible() and page.title() == '(!) Agent Loop', 'Login: the banner and title on the Hive tab', failures)
+    if shots:
+        page.screenshot(path=f'{shots}/{label}-login-hive.png')
+    names = page.evaluate("[...document.querySelectorAll('.gview .hive text')].map((t) => t.textContent)")
+    page.locator(f'.gview .hive .hits g[data-k="cluster"][data-i="{names.index("HIGH-a")}"] rect').last.dispatch_event('click')
+    page.wait_for_selector('.hinfo .hmood')
+    mood, info = page.locator('.hinfo .hmood').first.inner_text(), page.locator('.hinfo').inner_text()
+    check(page, mood == 'stopped: login expired' and 'Run /login' in info,
+          f'Login: a stopped cluster\'s info says the login expired ({mood!r})', failures)
+    if shots:
+        page.locator('.hinfo').screenshot(path=f'{shots}/{label}-login-hive-info.png')
+
+    # A new expiry (a later since) notifies once; reloads and refreshes of the same one do not.
+    expire(since(1))
+    page.goto(base + '#/list')
+    page.locator('#refresh').click()
+    page.wait_for_selector('#login >> text=since 1 min ago')
+    page.reload()
+    page.wait_for_selector('#login:not([hidden])')
+    got = notes()
+    check(page, len(got) == 1 and got[0]['title'] == 'Claude login expired' and '/login' in got[0]['body'] and got[0]['tag'] == 'loop-login',
+          f'Login: one notification for the new expiry, none again on reload ({got})', failures)
+    page.goto(base + '#/settings')
+    page.wait_for_selector('.notifyset')
+    check(page, page.locator('.notifyset').inner_text().count('On:') == 1, 'Login: Settings says notifications are on', failures)
+
+    # The login works again: the store drops the block's sessions; a refresh takes the banner and the marker away.
+    def fine(expires_in_days):
+        ok = json.loads(json.dumps(plain))
+        ok['login'] = {'expired': False, 'since': None, 'sessions': [],
+                       'expires_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() + expires_in_days * 86400))}
+        stp.write_text(json.dumps(ok))
+        page.goto(base + '#/list')
+        page.locator('#refresh').click()
+    fine(30)
+    page.wait_for_selector('#login', state='hidden')
+    check(page, page.title() == 'Agent Loop' and len(notes()) == 1, 'Login: back to normal once it works again', failures)
+    # Under three days before it runs out: the quieter renew banner, with /login, but no title marker or notification.
+    fine(1.5)
+    page.wait_for_selector('#login.soon:not([hidden])')
+    text = page.locator('#login').inner_text()
+    check(page, 'The Claude login expires in 2 days.' in text and page.locator('#login code').inner_text() == '/login'
+          and page.title() == 'Agent Loop' and len(notes()) == 1,
+          f'Login: under 3 days left, a quieter banner to renew; no (!) or notification ({text!r})', failures)
+    if shots:
+        page.screenshot(path=f'{shots}/{label}-login-soon.png')
+    check(page, not errors, f'Login: no page errors {errors}', failures)
     ctx.close()
 
 
@@ -1703,12 +1868,14 @@ def run(loop_bin, graph, shots):
                     T('T-0009', 'Undraft', 'MED-y', 'waiting', waiting_on='CI on #388'),
                     T('T-0010', 'Merge CAM #89', 'HIGH-merge-coordinator', 'waiting', waiting_on='CI on #89', pr='https://github.com/o/CAM/pull/89'),
                     T('T-0011', 'Release', 'MED-y', 'waiting', waiting_on='T-0010'),
-                    T('T-0012', 'Pick the mesh', 'HIGH-paper', 'waiting', waiting_on=open_q)]))
-                # Each agent's tasks sit under its live state (status.json): working now, blocked, idle.
+                    T('T-0012', 'Pick the mesh', 'HIGH-paper', 'waiting', waiting_on=open_q),
+                    T('T-0013', 'Check the tables', 'MED-y', 'doing')]))
+                # Each agent's tasks sit under its live state (status.json): working now, blocked, idle; a session with
+                # no row (HIGH-merge-coordinator) is not tracked. HIGH-paper is an interactive (VS Code) session.
                 st_saved = (repo / 'state/status.json').read_text()
                 st = json.loads(st_saved)
                 st['agents'] = [r for r in st['agents'] if r['name'] not in ('HIGH-paper', 'IMPLEMENT-app', 'MED-y')] + [
-                    {**st['agents'][0], 'name': 'HIGH-paper', 'state': 'working', 'why': '', 'items': []},
+                    {**st['agents'][0], 'name': 'HIGH-paper', 'state': 'working', 'why': '', 'items': [], 'kind': 'interactive'},
                     {**st['agents'][0], 'name': 'IMPLEMENT-app', 'state': 'blocked', 'why': 'waiting on the owner', 'items': ['Q-0001']},
                     {**st['agents'][0], 'name': 'MED-y', 'state': 'stalled', 'why': 'idle: parked until asked', 'items': []}]
                 (repo / 'state/status.json').write_text(json.dumps(st))
@@ -1720,15 +1887,32 @@ def run(loop_bin, graph, shots):
                 grp = page.locator('.tgroup').evaluate_all("(gs) => gs.map((g) => [g.dataset.agent, [...g.querySelectorAll('.trow')].map((r) => r.dataset.task + ' ' + r.querySelector('.tchip').textContent)])")
                 check(page, page.locator('.meta a.on').inner_text() == 'Tasks' and grp == [
                     ['HIGH-paper', ['T-0004 doing', 'T-0003 waiting on Q-0001 (answered)', f'T-0012 waiting on {open_q}']],
-                    ['IMPLEMENT-app', ['T-0002 doing']], ['HIGH-merge-coordinator', ['T-0010 waiting on CI on #89']],
-                    ['MED-y', ['T-0007 waiting on T-0001 (MED-y)', 'T-0008 waiting on WebApp #386 (not reviewed)', 'T-0009 waiting on CI on #388',
-                               'T-0011 waiting on T-0010 (merge CAM #89)', 'T-0001 queued']]],
+                    ['IMPLEMENT-app', ['T-0002 doing']],
+                    ['MED-y', ['T-0013 doing, agent idle', 'T-0007 waiting on T-0001 (MED-y)', 'T-0008 waiting on WebApp #386 (not reviewed)',
+                               'T-0009 waiting on CI on #388', 'T-0011 waiting on T-0010 (merge CAM #89)', 'T-0001 queued']],
+                    ['HIGH-merge-coordinator', ['T-0010 waiting on CI on #89']]],
                       f'Tasks: grouped by live state, then role order, doing first, todo as queued, with chips {grp}', failures)
                 secs = page.locator('.tsection').all_inner_texts()
                 states = page.locator('.tgroup').evaluate_all("(gs) => gs.map((g) => g.querySelector('.tstate').textContent)")
-                check(page, secs == ['Working now 1', 'Blocked 1', 'Idle 2'] and states == [
-                    'working now', 'blocked on Q-0001', 'idle: not seen recently', 'idle: parked until asked'],
-                      f'Tasks: sections by live state, each agent with its state {secs} {states}', failures)
+                check(page, secs == ['Working now 1', 'Blocked 1', 'Idle 1', 'Not tracked 1'] and states == [
+                    'working now', 'blocked on Q-0001', 'idle: parked until asked', 'not tracked'],
+                      f'Tasks: sections by live state, a session with no row not tracked, not idle {secs} {states}', failures)
+                check(page, page.locator('.tgroup .tkind').count() == 1
+                      and page.locator('.tgroup[data-agent="HIGH-paper"] .tkind').inner_text() == 'A VS Code / terminal session',
+                      'Tasks: an interactive session says VS Code / terminal under its header', failures)
+                # A task left doing while its agent is idle is flagged, and has a filter of its own, marked while it has any.
+                stuck = page.locator('.switch button[data-filter="stuck"]')
+                check(page, page.locator('.tchip.stuck').count() == 1 and stuck.inner_text() == 'Agent idle (1)'
+                      and 'warn' in stuck.get_attribute('class'),
+                      f'Tasks: "doing, agent idle" on T-0013 only, its filter counts 1 ({stuck.inner_text()!r})', failures)
+                if shots:
+                    page.screenshot(path=f'{shots}/{label}-tasks-all.png', full_page=True)
+                stuck.click()
+                page.wait_for_selector('.switch button.on[data-filter="stuck"]')
+                check(page, [r.get_attribute('data-task') for r in page.locator('.tgroup .trow').all()] == ['T-0013'],
+                      'Tasks: the Agent idle filter shows only doing tasks of idle agents', failures)
+                page.locator('.switch button', has_text='All').click()
+                page.wait_for_selector('.switch button.on >> text=All')
                 row = page.locator('.trow[data-task="T-0002"]').inner_text()
                 check(page, 'Fix the parser' in row and 'agent-loop-app #36' in row and 'updated 2 h ago' in row
                       and page.locator('.trow[data-task="T-0003"] .tchip a[href="#/item/Q-0001"]').count() == 1,
@@ -1756,6 +1940,14 @@ def run(loop_bin, graph, shots):
                 if shots:
                     page.screenshot(path=f'{shots}/{label}-tasks.png', full_page=True)
                 page.locator('.switch button', has_text='All').click()
+                # With nothing done in the last 7 days, the foot is empty (it once read "null").
+                tasks_saved = (repo / 'state/tasks.json').read_text()
+                (repo / 'state/tasks.json').write_text(json.dumps([x for x in json.loads(tasks_saved) if x['status'] != 'done']))
+                page.reload()
+                page.wait_for_selector('.tgroup')
+                check(page, page.locator('details.tdone').count() == 0 and not page.locator('#main').inner_text().rstrip().endswith('null'),
+                      'Tasks: nothing done lately leaves no "null" at the foot', failures)
+                (repo / 'state/tasks.json').write_text(tasks_saved)
                 (repo / 'state/status.json').write_text(st_saved)
                 # The Manual tab was called Mine: old links redirect.
                 meta = page.locator('.meta a').all_inner_texts()
@@ -2934,8 +3126,10 @@ def run(loop_bin, graph, shots):
                 check_priorities(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_themes(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_receipts(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
+                check_interactive_row(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_new_ledger(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
                 check_usage_stale(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
+                check_login(browser, base, loop_bin, tmp_l, vp, label, shots, failures)
 
             ctx = browser.new_context()
             page = ctx.new_page()
