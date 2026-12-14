@@ -1168,18 +1168,18 @@
 
   const B = window.LoopBundles;
   const prKey = B.key;
-  // Each bundled PR's latest verdict over the answers sent: {key: {verdict, text, at, head}} (LoopBundles.latestVerdicts).
+  // Each bundled PR's latest verdict over the answers sent, as `loop` counts them (LoopBundles.latestVerdicts).
   async function bundleGiven(it) {
     const answers = [];
     for (const name of filesIn(`answers/${it.id}`)) answers.push(await getJSON(`answers/${it.id}/${name}`).catch(() => null));
-    return B.latestVerdicts(answers);
+    return B.latestVerdicts(answers, it.bundle.prs);
   }
 
   // The rows of a bundle, below its content: each PR's class, why, the verdict sent, Approve / Changes with a note,
   // and a link down to the section that reviews it. Verdicts chosen and not yet sent are kept in the item's
   // store ('prs') until "Send review" sends them. after() updates the answer panel's count. Each row follows its PR
   // (LoopBundles.rowState): Approve is off once sent for the PR's current head, both are off once it is merged or
-  // closed, and a new head since the verdict turns both on again.
+  // closed, and a new head since the verdict (unless the merge coordinator carried it) turns both on again.
   function drawBundle(box, it, st, given, body, after) {
     const pend = st.get('prs') || {};
     const save = () => { st.set('prs', pend); after(); };
