@@ -2598,6 +2598,20 @@ def run(loop_bin, graph, shots):
                       f'Bundle: a merged row is locked; a new head turns its buttons on again {[btns(i) for i in range(3)]} {r1!r} {r2!r}', failures)
                 if shots:
                     page.locator('.bundle').screenshot(path=f'{shots}/{label}-bundle-states.png')
+                # A new head the merge coordinator carried (`loop update --carry`: row carry) keeps the verdict on the old
+                # head; row 2's new head, not carried, still waits for a verdict (store #28, Q-0034).
+                it = json.loads(bp.read_text())
+                it['bundle']['prs'][0].update(head='abd', carry=['abc'], head_since='2026-01-01T00:00:00Z')
+                bp.write_text(json.dumps(it))
+                page.reload()
+                page.wait_for_selector('.bundle .bpr .bstate')
+                r0 = rows.nth(0).inner_text()
+                check(page, 'You sent: changes — add a test' in r0 and '(for an earlier version)' not in r0
+                      and btns(0) == ['on', 'on', '', 'Approve'] and btns(2)[2] == 'New version since your verdict'
+                      and '2 of 3 with your verdict' in page.locator('.bundle').inner_text(),
+                      f'Bundle: a carried head keeps its verdict; a new head not carried waits again {[btns(i) for i in range(3)]} {r0!r}', failures)
+                if shots:
+                    page.locator('.bundle').screenshot(path=f'{shots}/{label}-bundle-carry.png')
                 (repo / 'state/pr_triage.json').write_text(json.dumps({'classes': {
                     'high': {'reviews': 1, 'answered': 1, 'change_requests': 1, 'agreed': 0, 'agreement': 0.0},
                     'low': {'reviews': 2, 'answered': 2, 'change_requests': 0, 'agreed': 2, 'agreement': 1.0}}, 'recent': []}))
